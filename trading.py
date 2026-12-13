@@ -1,4 +1,3 @@
-import asyncio
 from datetime import datetime, timedelta
 from html import escape
 
@@ -6,7 +5,7 @@ import aiosqlite
 from aiogram import F
 
 
-def register_trading(dp, db, money, show, cars, businesses, properties, shop_items):
+async def register_trading(dp, db, money, show, cars, businesses, properties, shop_items):
     """Player-to-player marketplace and auctions for every owned asset."""
 
     catalogs = {
@@ -429,4 +428,4 @@ def register_trading(dp, db, money, show, cars, businesses, properties, shop_ite
     async def trade_legacy(c):
         await trade_home(c)
 
-    asyncio.create_task(init_tables())
+    await init_tables()

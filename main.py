@@ -147,7 +147,7 @@ JOB_PHOTOS = {
     "kennel":"https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=1000",
     "florist":"https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=1000",
     "farmer":"https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1000",
-    "vet":"https://images.unsplash.com/photo-1576200912048-3b4f7c5c6b7a?w=1000",
+    "vet":"https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?w=1000",
 }
 ITEM_PHOTOS = {
     "phone":"https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=1000",

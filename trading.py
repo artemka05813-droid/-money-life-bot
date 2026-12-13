@@ -297,13 +297,13 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
                     await c.answer("Предмет уже недоступен.", show_alert=True)
                     return
                 await con.execute("DELETE FROM inventory WHERE id=? AND quantity<=0", (asset_id,))
-            ends = (datetime.now()+timedelta(hours=24)).isoformat()
+            ends = (datetime.now()+timedelta(minutes=90)).isoformat()
             await con.execute(
                 "INSERT INTO trade_auctions(seller_id,asset_type,asset_id,title,start_price,ends_at,item_key,item_subtype,rarity) VALUES(?,?,?,?,?,?,?,?,?)",
                 (c.from_user.id,kind,asset_id,asset[1],start_price,ends,asset[3],asset[4],asset[5])
             )
             await con.commit()
-        await show(c, f"🔨 <b>ЛОТ ВЫСТАВЛЕН НА АУКЦИОН</b>\n{escape(asset[1])}\nСтарт: {money(start_price)}\nДлительность торгов: 24 часа.", [("🔨 Общий аукцион","trade_auctions"),("🏛 Торговая площадка","trade_home")])
+        await show(c, f"🔨 <b>ЛОТ ВЫСТАВЛЕН НА АУКЦИОН</b>\n{escape(asset[1])}\nСтарт: {money(start_price)}\nДлительность торгов: 90 минут.", [("🔨 Общий аукцион","trade_auctions"),("🏛 Торговая площадка","trade_home")])
 
     @dp.callback_query(F.data == "trade_market")
     async def trade_market(c):
@@ -376,13 +376,13 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
         if not rows:
             await show(c, "🔨 <b>ОБЩИЙ АУКЦИОН</b>\nАктивных торгов пока нет.", [("📦 Выставить лот","trade_home")])
             return
-        lines = ["🔨 <b>ОБЩИЙ АУКЦИОН · 24 ЧАСА</b>"]
+        lines = ["🔨 <b>ОБЩИЙ АУКЦИОН · 90 МИНУТ</b>"]
         buttons = []
         for aid,kind,title,start,bid,seller,bidder,ends,seller_name in rows:
             current = bid or start
-            remaining = max(0, int((datetime.fromisoformat(ends)-datetime.now()).total_seconds()//3600))
+            remaining_minutes = max(0, int((datetime.fromisoformat(ends)-datetime.now()).total_seconds()//60))
             emoji = labels.get(kind, ("","📦"))[1]
-            lines.append(f"{emoji} <b>{escape(title)}</b>\nТекущая цена: {money(current)} · Осталось ~{remaining} ч.\nПродавец: {escape(seller_name)}")
+            lines.append(f"{emoji} <b>{escape(title)}</b>\nТекущая цена: {money(current)} · Осталось ~{remaining_minutes} мин.\nПродавец: {escape(seller_name)}")
             if seller != c.from_user.id:
                 next_bid = start if not bid else max(start, bid + max(1000,bid*5//100))
                 buttons.append((f"Ставка · {money(next_bid)}", f"trade_bid:{aid}"))

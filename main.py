@@ -120,7 +120,7 @@ class ClanState(StatesGroup):
 JOB_PHOTOS = {
     "courier":"https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1000",
     "cleaner":"https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=1000",
-    "cashier":"https://images.unsplash.com/photo-155674g",
+    "cashier":"https://images.unsplash.com/photo-1556740758-90de374c12ad?w=1000",
     "driver":"https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=1000",
     "cook":"https://images.unsplash.com/photo-1556911220-bff31c812dba?w=1000",
     "mechanic":"https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=1000",
@@ -131,7 +131,7 @@ JOB_PHOTOS = {
     "pilot":"https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1000",
     "director":"https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=1000",
     "investor":"https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1000",
-    "architect":"https://images.unsplash.com/photo-1503387762-592 t",
+    "architect":"https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
     "ceo":"https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=1000",
     "astronaut":"https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1000",
 }

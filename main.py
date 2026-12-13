@@ -1639,7 +1639,12 @@ async def unknown(c):
     await c.answer("Раздел пока недоступен. Обнови меню командой /start.",show_alert=True)
 
 @dp.message()
-async def fallback(m):
+async def fallback(m: Message, state: FSMContext):
+    # Резервная обработка пользовательской ставки: не теряем ввод,
+    # даже если state-фильтр выше не поймал сообщение.
+    if await state.get_state() == CasinoBetState.waiting.state:
+        await casino_custom_amount(m, state)
+        return
     await m.answer("Используй кнопки игрового меню или команду /start.",reply_markup=main_menu())
 
 async def main():

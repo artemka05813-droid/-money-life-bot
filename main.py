@@ -20,6 +20,7 @@ from aiogram.exceptions import TelegramNetworkError, TelegramServerError
 from config import BOT_TOKEN, GAME_NAME, CURRENCY, WORK_COOLDOWN, MIN_WORK_REWARD, MAX_WORK_REWARD
 from database import Database
 from keyboards import main_menu, MENU_CATEGORIES, category_menu
+from trading import register_trading
 
 db = Database()
 dp = Dispatcher(storage=MemoryStorage())
@@ -2936,6 +2937,7 @@ async def main():
     if not BOT_TOKEN: raise RuntimeError("Не указан BOT_TOKEN в переменных окружения.")
     await db.init()
     await init_extra()
+    await register_trading(dp, db, money, show, CARS, BUSINESSES, PROPERTIES, SHOP_ITEMS)
     bot=Bot(token=BOT_TOKEN,default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     print(f"{GAME_NAME} ULTIMATE запущен")
     try:

@@ -2907,7 +2907,7 @@ async def life_action(c: CallbackQuery):
     )
 
 
-@dp.callback_query()
+@dp.callback_query(~F.data.startswith("trade_"))
 async def unknown(c):
     await c.answer("Раздел пока недоступен. Обнови меню командой /start.",show_alert=True)
 

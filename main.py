@@ -153,6 +153,16 @@ JOBS = [
     ("florist", "💐 Флорист", 900, 1500, 8, 4),
     ("farmer", "🚜 Фермер", 1200, 2100, 9, 6),
     ("vet", "🩺 Ветеринар", 1800, 3000, 10, 8),
+    ("teacher", "📚 Учитель", 1800, 3000, 10, 9),
+    ("photographer", "📸 Фотограф", 2400, 4200, 12, 11),
+    ("paramedic", "🚑 Фельдшер", 2800, 4500, 14, 12),
+    ("streamer", "🎥 Стример", 3000, 9000, 12, 14),
+    ("firefighter", "🚒 Пожарный", 3500, 5500, 16, 15),
+    ("police", "👮 Полицейский", 4200, 6800, 18, 18),
+    ("lawyer", "⚖️ Адвокат", 6000, 9500, 20, 22),
+    ("cybersecurity", "🛡 Специалист по кибербезопасности", 10000, 17000, 22, 28),
+    ("captain", "🚢 Капитан лайнера", 15000, 24000, 26, 32),
+    ("producer", "🎮 Продюсер игр", 20000, 32000, 28, 38),
 ]
 
 class RenameState(StatesGroup):
@@ -186,6 +196,16 @@ JOB_PHOTOS = {
     "florist":"https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=1000",
     "farmer":"https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1000",
     "vet":"https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?w=1000",
+    "teacher":"https://images.unsplash.com/photo-1509062522246-3755977927d7?w=1000",
+    "photographer":"https://images.unsplash.com/photo-1452587925148-ce544e77e70d?w=1000",
+    "paramedic":"https://images.unsplash.com/photo-1584515933487-779824d29309?w=1000",
+    "streamer":"https://images.unsplash.com/photo-1593305841991-05c297ba4575?w=1000",
+    "firefighter":"https://images.unsplash.com/photo-1599708153386-62bf8f03fb9d?w=1000",
+    "police":"https://images.unsplash.com/photo-1453873531674-2151bcd01707?w=1000",
+    "lawyer":"https://images.unsplash.com/photo-1589829545856-d10d557cf95f?w=1000",
+    "cybersecurity":"https://images.unsplash.com/photo-1550751827-4bd374c3f58b?w=1000",
+    "captain":"https://images.unsplash.com/photo-1500530855697-b586d89ba3ee?w=1000",
+    "producer":"https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1000",
 }
 CAR_PHOTOS = {
     "cullinan": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
@@ -546,6 +566,9 @@ async def job_current(c):
     if not row:
         await c.answer("Сначала выбери профессию.",show_alert=True); return
     job=next((x for x in JOBS if x[0]==row[0]),None)
+    if not job:
+        await c.answer("Эта профессия больше недоступна. Выбери новую в центре карьеры.",show_alert=True)
+        return
     await show(c, f"💼 Твоя профессия: {job[1]}\nЗарплата: {money(job[2])}–{money(job[3])}\n\nНажми «Выйти на смену», чтобы заработать.",
                [("🕒 Выйти на смену","job:shift"),("🔄 Сменить профессию","work")])
 
@@ -570,23 +593,41 @@ async def job_shift(c):
     uid,now=c.from_user.id,time.time()
     await db.get_player(uid)
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
         row=await (await con.execute("SELECT job_id,last_shift FROM player_jobs WHERE user_id=?",(uid,))).fetchone()
-        player=await (await con.execute("SELECT energy FROM players WHERE user_id=?",(uid,))).fetchone()
-        if not row:
-            await c.answer("Сначала выбери профессию.",show_alert=True); return
-        job=next(x for x in JOBS if x[0]==row[0])
-        level_row=await (await con.execute("SELECT level FROM players WHERE user_id=?",(uid,))).fetchone()
-        if level_row[0] < job[5]:
-            await c.answer("Работа закрыта: нужен уровень "+str(job[5]),show_alert=True); return
+        player=await (await con.execute("SELECT energy,level FROM players WHERE user_id=?",(uid,))).fetchone()
+        if not row or not player:
+            await con.rollback()
+            await c.answer("Сначала выбери профессию.",show_alert=True)
+            return
+        job=next((x for x in JOBS if x[0]==row[0]),None)
+        if not job:
+            await con.rollback()
+            await c.answer("Профессия не найдена. Выбери новую в центре карьеры.",show_alert=True)
+            return
+        if player[1] < job[5]:
+            await con.rollback()
+            await c.answer("Работа закрыта: нужен уровень "+str(job[5]),show_alert=True)
+            return
         cooldown=WORK_COOLDOWN*2
         remaining=int(cooldown-(now-row[1]))
         if remaining>0:
-            await c.answer(f"⏳ Следующая смена через {remaining} сек.",show_alert=True); return
+            await con.rollback()
+            await c.answer(f"⏳ Следующая смена через {remaining} сек.",show_alert=True)
+            return
         if player[0]<job[4]:
-            await c.answer(f"Нужно {job[4]} энергии. Восстанови её в настройках.",show_alert=True); return
+            await con.rollback()
+            await c.answer(f"Нужно {job[4]} энергии. Восстанови её в настройках.",show_alert=True)
+            return
         reward=random.randint(job[2],job[3])
-        await con.execute("UPDATE players SET cash=cash+?,energy=energy-?,last_work=? WHERE user_id=?",
-                          (reward,job[4],now,uid))
+        cur=await con.execute(
+            "UPDATE players SET cash=cash+?,energy=energy-?,last_work=? WHERE user_id=? AND energy>=?",
+            (reward,job[4],now,uid,job[4])
+        )
+        if cur.rowcount != 1:
+            await con.rollback()
+            await c.answer("Не удалось начать смену. Проверь энергию и попробуй снова.",show_alert=True)
+            return
         await con.execute("UPDATE player_jobs SET last_shift=? WHERE user_id=?",(now,uid))
         await con.commit()
     await add_xp(uid,25)

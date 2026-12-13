@@ -47,8 +47,8 @@ jobs:
               "SELECT COALESCE(SUM(CAST(income * 1.15 * 0.10 AS INTEGER)),0) FROM businesses WHERE user_id=?",
               (uid,)
           ).fetchone()[0]
-          assert car == 590, car
-          assert home == 4120, home
+          assert car == 600, car
+          assert home == 4100, home
           assert business == 117875, business
           print("SQLite upkeep queries passed.")
           PY

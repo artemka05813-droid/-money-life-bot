@@ -214,10 +214,15 @@ async def init_extra():
           PRIMARY KEY(chat_id, user_id),
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         """)
-        try:
-            await con.execute("ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''")
-        except Exception:
-            pass
+        for migration in (
+            "ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''",
+            "ALTER TABLE players ADD COLUMN daily_streak INTEGER NOT NULL DEFAULT 0",
+        ):
+            try:
+                await con.execute(migration)
+            except aiosqlite.OperationalError as exc:
+                if "duplicate column name" not in str(exc).lower():
+                    raise
         await con.commit()
 
 async def add_xp(uid, amount):
@@ -293,6 +298,7 @@ async def profile(c: CallbackQuery):
            f"⭐ Уровень: {p['level']} ({p['xp']} XP)\n❤️ Здоровье: {p['health']}/100\n"
            f"⚡ Энергия: {p['energy']}/100\n💪 Сила: {p['strength']}\n"
            f"🛡 Защита: {p['defense']}\n🏅 Репутация: {p['reputation']}\n"
+           f"🔥 Серия входов: {p.get('daily_streak', 0)} дн.\\n"
            f"🚨 Розыск: {p['wanted']}")
     await show(c, txt, [("⚙️ Настройки профиля", "settings")])
 
@@ -373,18 +379,44 @@ async def job_shift(c):
 
 @dp.callback_query(F.data == "daily")
 async def daily(c: CallbackQuery):
-    uid, today = c.from_user.id, date.today().isoformat()
+    uid, today = c.from_user.id, date.today()
+    today_text = today.isoformat()
     async with aiosqlite.connect(db.path) as con:
-        cur = await con.execute("SELECT last_daily FROM players WHERE user_id=?", (uid,))
-        row = await cur.fetchone()
+        await con.execute("BEGIN IMMEDIATE")
+        row = await (await con.execute(
+            "SELECT last_daily, daily_streak FROM players WHERE user_id=?", (uid,)
+        )).fetchone()
         if not row:
-            await c.answer("Сначала нажми /start", show_alert=True); return
-        if row[0] == today:
-            await c.answer("🎁 Бонус уже получен. Возвращайся завтра!", show_alert=True); return
-        reward = 2_500
-        await con.execute("UPDATE players SET cash=cash+?, last_daily=? WHERE user_id=?", (reward, today, uid))
+            await con.rollback()
+            await c.answer("Сначала нажми /start", show_alert=True)
+            return
+        last_daily, streak = row
+        if last_daily == today_text:
+            await con.rollback()
+            await c.answer("🎁 Бонус уже получен. Возвращайся завтра!", show_alert=True)
+            return
+        try:
+            previous_day = date.fromisoformat(last_daily) if last_daily else None
+        except ValueError:
+            previous_day = None
+        streak = streak + 1 if previous_day == today - timedelta(days=1) else 1
+        reward = 2_500 + min(streak - 1, 6) * 1_000
+        if streak % 7 == 0:
+            reward += 10_000
+        await con.execute(
+            "UPDATE players SET cash=cash+?, last_daily=?, daily_streak=? WHERE user_id=?",
+            (reward, today_text, streak, uid)
+        )
         await con.commit()
-    await show(c, f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\nТы получил {money(reward)}!")
+    bonus = "\\n🏆 Недельный бонус +10 000 ₽!" if streak % 7 == 0 else ""
+    await show(
+        c,
+        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\\n"
+        f"🔥 Серия входов: <b>{streak} дн.</b>\\n"
+        f"💰 Получено: <b>{money(reward)}</b>{bonus}\\n"
+        "Чем дольше серия, тем выше награда!"
+    )
+
 
 @dp.callback_query(F.data == "chest")
 async def daily_chest(c: CallbackQuery):
@@ -431,16 +463,32 @@ async def bank(c: CallbackQuery):
 
 @dp.callback_query(F.data.startswith(("deposit:", "withdraw:")))
 async def bank_operation(c: CallbackQuery):
-    action, raw = c.data.split(":")
-    amount = int(raw)
+    try:
+        action, raw = c.data.split(":")
+        amount = int(raw)
+    except (ValueError, TypeError):
+        await c.answer("Некорректная операция.", show_alert=True)
+        return
+    if action not in ("deposit", "withdraw") or amount not in (1000, 5000, 25000, 100000):
+        await c.answer("Недопустимая сумма.", show_alert=True)
+        return
     src, dst = ("cash", "bank") if action == "deposit" else ("bank", "cash")
-    if not await db.remove_money(c.from_user.id, amount, src):
-        await c.answer("Недостаточно средств!", show_alert=True); return
-    await db.add_money(c.from_user.id, amount, dst)
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        cur = await con.execute(
+            f"UPDATE players SET {src}={src}-?, {dst}={dst}+? WHERE user_id=? AND {src}>=?",
+            (amount, amount, c.from_user.id, amount)
+        )
+        if cur.rowcount == 0:
+            await con.rollback()
+            await c.answer("Недостаточно средств!", show_alert=True)
+            return
+        await con.commit()
     p = await db.get_player(c.from_user.id)
-    await show(c, f"✅ Перевод выполнен\nНаличные: {money(p['cash'])}\nБанк: {money(p['bank'])}",
-               [(f"➕ Внести {money(n)}", f"deposit:{n}") for n in (1000, 5000, 25000)] +
-               [(f"➖ Снять {money(n)}", f"withdraw:{n}") for n in (1000, 5000, 25000)])
+    await show(c, f"✅ Перевод выполнен\\nНаличные: {money(p['cash'])}\\nБанк: {money(p['bank'])}",
+               [(f"➕ Внести {money(n)}", f"deposit:{n}") for n in (1000, 5000, 25000, 100000)] +
+               [(f"➖ Снять {money(n)}", f"withdraw:{n}") for n in (1000, 5000, 25000, 100000)])
+
 
 async def catalog(c, title, items, prefix):
     rows = [(f"{label} · {money(price)}", f"{prefix}:{item_id}") for item_id, label, price, *rest in items]
@@ -600,13 +648,31 @@ async def rename_receive(m,state):
 
 @dp.callback_query(F.data.in_({"energy","heal"}))
 async def restore(c):
-    field="energy" if c.data=="energy" else "health"
-    cost=2000 if field=="energy" else 3000
-    if not await db.remove_money(c.from_user.id,cost): await c.answer("Недостаточно денег!",show_alert=True); return
+    field = "energy" if c.data == "energy" else "health"
+    cost = 2000 if field == "energy" else 3000
+    label = "Энергия" if field == "energy" else "Здоровье"
     async with aiosqlite.connect(db.path) as con:
-        await con.execute(f"UPDATE players SET {field}=100 WHERE user_id=?",(c.from_user.id,))
+        await con.execute("BEGIN IMMEDIATE")
+        cur = await con.execute(
+            f"UPDATE players SET cash=cash-?, {field}=100 "
+            f"WHERE user_id=? AND cash>=? AND {field}<100",
+            (cost, c.from_user.id, cost)
+        )
+        if cur.rowcount == 0:
+            row = await (await con.execute(
+                f"SELECT cash, {field} FROM players WHERE user_id=?", (c.from_user.id,)
+            )).fetchone()
+            await con.rollback()
+            if not row:
+                await c.answer("Сначала нажми /start.", show_alert=True)
+            elif row[1] >= 100:
+                await c.answer(f"{label} уже полностью восстановлено.", show_alert=True)
+            else:
+                await c.answer("Недостаточно денег!", show_alert=True)
+            return
         await con.commit()
-    await show(c,f"✅ {('Энергия' if field=='energy' else 'Здоровье')} полностью восстановлено!")
+    await show(c, f"✅ {label} полностью восстановлено за {money(cost)}!")
+
 
 @dp.callback_query(F.data == "notifications")
 async def notifications(c):

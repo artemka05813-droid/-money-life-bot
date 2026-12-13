@@ -466,10 +466,12 @@ async def award_daily_income(uid):
                     last_paid = datetime.fromisoformat(last)
             except (ValueError, TypeError):
                 last_paid = now
-            periods = min(max(int((now - last_paid).total_seconds() // 21600), 0), 4)
+            elapsed_periods = max(int((now - last_paid).total_seconds() // 21600), 0)
+            periods = min(elapsed_periods, 4)
             if periods:
                 total += max(1, int(income) // 4) * periods
-                next_paid = last_paid + timedelta(hours=6 * periods)
+                # Offline business income is capped at 24 hours; discard older backlog.
+                next_paid = now if elapsed_periods > 4 else last_paid + timedelta(hours=6 * periods)
                 await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (next_paid.isoformat(timespec="seconds"), item_id, uid))
             elif not last or len(last) == 10:
                 await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (now.isoformat(timespec="seconds"), item_id, uid))

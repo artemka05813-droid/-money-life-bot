@@ -1700,7 +1700,7 @@ async def casino(c):
     await show(c,
         f"🎰 <b>КАЗИНО MONEY LIFE</b>\nТолько виртуальные деньги. Выбирай игру!\n\n💎 Общий джекпот: <b>{money(pool)}</b>",
         [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),
-         ("🎰 Слоты — до x5 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
+         ("🎰 Слоты — до x2 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
          ("🃏 Блэкджек — x2","casino:blackjack"),
          ("🎁 Ежедневный бонус казино","casino_daily"),
          ("🏆 Рейтинг игроков казино","casino_top"),
@@ -1857,12 +1857,12 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         if value == 64:
             reels = ["7️⃣","7️⃣","7️⃣"]
         if reels[0] == reels[1] == reels[2]:
-            multiplier = 5
-            jackpot_eligible = True
-            slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Джекпот x5!"
-        elif len(set(reels)) == 2:
             multiplier = 2
-            slot_result = "✨ ДВА ОДИНАКОВЫХ! ВЫИГРЫШ x2 — ставка возвращена и ещё столько же в плюс!"
+            jackpot_eligible = True
+            slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Выплата x2 + шанс на прогрессивный джекпот!"
+        elif len(set(reels)) == 2:
+            multiplier = 1.5
+            slot_result = "✨ ДВА ОДИНАКОВЫХ! ВЫИГРЫШ x1.5 — ставка возвращена и ещё 50% сверху!"
         else:
             multiplier = 0
             slot_result = "😔 ТРИ РАЗНЫХ! Ставка проиграна."
@@ -2311,7 +2311,7 @@ async def group_join(m: Message):
     await m.answer(f"🤝 {escape(u.first_name or 'Игрок')}, ты участвуешь в MONEY LIFE этого чата!\nЛичный прогресс общий с личным ботом и не сбрасывается.")
 
 
-@dp.message(F.text.regexp(r"^/group(?:@\\w+)?$"))
+@dp.message(F.text.regexp(r"^/group(?:@\w+)?$"))
 async def group_info(m: Message):
     if not is_group_chat(m):
         await m.answer("Добавь бота в групповой чат, чтобы использовать групповые команды.")

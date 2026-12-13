@@ -265,7 +265,7 @@ CAR_PHOTOS = {
     "revuelto": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
     "jesko_abs": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
     "911_dakar": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
-    "amg_one": "https://images.unsplash.com/photo-161884 નજીક?w=1000",
+    "amg_one": "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=1000",
     "zenvo": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
 }
 PROPERTY_PHOTOS = {

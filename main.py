@@ -88,11 +88,16 @@ PROPERTIES = [
     ("skyscraper", "🌆 Жилой небоскрёб", 850_000_000, 11_000_000),
 ]
 SHOP_ITEMS = [
-    ("phone", "📱 Смартфон", 25_000),
-    ("watch", "⌚ Люксовые часы", 75_000),
-    ("laptop", "💻 Игровой ноутбук", 140_000),
-    ("chain", "💎 Золотая цепь", 300_000),
-    ("suit", "🤵 Дорогой костюм", 500_000),
+    ("phone", "📱 Флагманский смартфон", 25_000), ("watch", "⌚ Люксовые часы", 75_000),
+    ("laptop", "💻 Игровой ноутбук", 140_000), ("chain", "💎 Золотая цепь", 300_000),
+    ("suit", "🤵 Дорогой костюм", 500_000), ("sunglasses", "🕶 Дизайнерские очки", 45_000),
+    ("sneakers", "👟 Коллекционные кроссовки", 65_000), ("backpack", "🎒 Премиальный рюкзак", 38_000),
+    ("ring", "💍 Бриллиантовое кольцо", 850_000), ("bracelet", "📿 Золотой браслет", 220_000),
+    ("earbuds", "🎧 Беспроводные наушники", 32_000), ("camera", "📷 Профессиональная камера", 190_000),
+    ("drone", "🛸 Квадрокоптер", 115_000), ("console", "🎮 Игровая приставка", 90_000),
+    ("tablet", "📲 Планшет", 80_000), ("perfume", "🧴 Коллекционный парфюм", 55_000),
+    ("helmet", "🪖 Мотошлем премиум", 42_000), ("guitar", "🎸 Электрогитара", 125_000),
+    ("medal", "🏅 Золотая медаль", 1_200_000), ("crown", "👑 Королевская корона", 8_000_000),
 ]
 JOBS = [
     ("courier", "🚴 Курьер", 350, 650, 5, 1), ("cleaner", "🧹 Уборщик", 450, 750, 5, 1),
@@ -110,6 +115,54 @@ class RenameState(StatesGroup):
 
 class ClanState(StatesGroup):
     waiting = State()
+
+
+JOB_PHOTOS = {
+    "courier":"https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1000",
+    "cleaner":"https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=1000",
+    "cashier":"https://images.unsplash.com/photo-155674g",
+    "driver":"https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=1000",
+    "cook":"https://images.unsplash.com/photo-1556911220-bff31c812dba?w=1000",
+    "mechanic":"https://images.unsplash.com/photo-1486262715619-67b85e0b08d3?w=1000",
+    "designer":"https://images.unsplash.com/photo-1499951360447-b19be8fe80f5?w=1000",
+    "developer":"https://images.unsplash.com/photo-1519389950473-47ba0277781c?w=1000",
+    "manager":"https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1000",
+    "doctor":"https://images.unsplash.com/photo-1576091160399-112ba8d25d1d?w=1000",
+    "pilot":"https://images.unsplash.com/photo-1436491865332-7a61a109cc05?w=1000",
+    "director":"https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=1000",
+    "investor":"https://images.unsplash.com/photo-1460925895917-afdab827c52f?w=1000",
+    "architect":"https://images.unsplash.com/photo-1503387762-592 t",
+    "ceo":"https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=1000",
+    "astronaut":"https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1000",
+}
+ITEM_PHOTOS = {
+    "phone":"https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=1000",
+    "watch":"https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000",
+    "laptop":"https://images.unsplash.com/photo-1496181133206-80ce9b88a853?w=1000",
+    "chain":"https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=1000",
+    "suit":"https://images.unsplash.com/photo-1593032465175-481ac7f401a0?w=1000",
+    "sunglasses":"https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=1000",
+    "sneakers":"https://images.unsplash.com/photo-1542291026-7eec264c27ff?w=1000",
+    "backpack":"https://images.unsplash.com/photo-1553062407-98eeb64c6a62?w=1000",
+    "ring":"https://images.unsplash.com/photo-1605100804763-247f67b3557e?w=1000",
+    "bracelet":"https://images.unsplash.com/photo-1611591437281-460bfbe1220a?w=1000",
+    "earbuds":"https://images.unsplash.com/photo-1606220945770-b5b6c2c55bf1?w=1000",
+    "camera":"https://images.unsplash.com/photo-1516035069371-29a1b244cc32?w=1000",
+    "drone":"https://images.unsplash.com/photo-1473968512647-3e447244af8f?w=1000",
+    "console":"https://images.unsplash.com/photo-1486572788966-cfd3df1f5b42?w=1000",
+    "tablet":"https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?w=1000",
+    "perfume":"https://images.unsplash.com/photo-1594035910387-fea47794261f?w=1000",
+    "helmet":"https://images.unsplash.com/photo-1558981806-ec527fa84c39?w=1000",
+    "guitar":"https://images.unsplash.com/photo-1510915361894-db8b60106cb1?w=1000",
+    "medal":"https://images.unsplash.com/photo-1531058020387-3be344556be6?w=1000",
+    "crown":"https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=1000",
+}
+
+async def send_illustration(message, url, caption):
+    try:
+        await message.answer_photo(url, caption=caption)
+    except Exception:
+        await message.answer(caption)
 
 def money(value):
     return f"{int(value):,}".replace(",", " ") + f" {CURRENCY}"
@@ -308,6 +361,8 @@ async def job_shift(c):
         await con.execute("UPDATE player_jobs SET last_shift=? WHERE user_id=?",(now,uid))
         await con.commit()
     await add_xp(uid,25)
+    await send_illustration(c.message, JOB_PHOTOS.get(job[0], "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1000"),
+        f"💼 <b>СМЕНА ЗАВЕРШЕНА</b>\\nПрофессия: {job[1]}\\nЗарплата: +{money(reward)}\\n⭐ Опыт: +25 XP\\n⚡ Энергия: −{job[4]}")
     await show(c,f"💰 <b>СМЕНА ЗАВЕРШЕНА</b>\nПрофессия: {job[1]}\nЗарплата: +{money(reward)}\n⭐ Опыт: +25 XP\n⚡ Энергия: −{job[4]}",
                [("💼 Центр карьеры","work"),("🕹️ Мини-игры","games")])
 
@@ -492,6 +547,8 @@ async def buy_item(c):
         else: await con.execute("INSERT INTO inventory(user_id,item_id,item_name,item_type,purchased_at) VALUES(?,?,?,?,?)",
                                 (c.from_user.id,iid,name,"item",date.today().isoformat()))
         await con.commit()
+    await send_illustration(c.message, ITEM_PHOTOS.get(iid, "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000"),
+        f"🛍️ <b>ПОКУПКА УСПЕШНА!</b>\\n{name}\\nЦена: {money(price)}")
     await show(c,f"✅ Куплено: {name}\nЦена: {money(price)}")
 
 @dp.callback_query(F.data == "inventory")

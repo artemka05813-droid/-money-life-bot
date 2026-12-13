@@ -145,6 +145,10 @@ async def init_extra():
         CREATE TABLE IF NOT EXISTS race_results(
           id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
           result TEXT NOT NULL, reward INTEGER NOT NULL, created_at TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS group_members(
+          chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined_at TEXT NOT NULL,
+          PRIMARY KEY(chat_id, user_id),
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         """)
         try:
             await con.execute("ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''")
@@ -183,6 +187,19 @@ async def start(m: Message, state: FSMContext):
     await state.clear()
     u = m.from_user
     await db.register(u.id, u.username, u.first_name or "Игрок")
+    if m.chat.type in ("group", "supergroup"):
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute(
+                "INSERT OR IGNORE INTO group_members(chat_id,user_id,joined_at) VALUES(?,?,?)",
+                (m.chat.id, u.id, datetime.now().isoformat())
+            )
+            await con.commit()
+        await m.answer(
+            f"🌆 <b>{GAME_NAME}</b>\n\n{escape(u.first_name or 'Игрок')}, ты зарегистрирован в MONEY LIFE и добавлен в состав этого чата!\n"
+            "Напиши /group, чтобы посмотреть общую статистику, /grouptop — рейтинг друзей.\n"
+            "Для личного игрового меню открой бота в личных сообщениях и нажми /start."
+        )
+        return
     await m.answer(
         f"🌆 <b>{GAME_NAME} — ULTIMATE</b>\n\n"
         "Добро пожаловать в большой город! Работай, строй империю, покупай дорогие машины, "
@@ -704,6 +721,131 @@ async def clan_leave(c):
 @dp.callback_query(F.data == "transfer")
 async def transfer_info(c):
     await show(c,"💸 <b>ПЕРЕВОДЫ ИГРОКАМ</b>\nПереводы доступны через команду:\n<code>/pay ID сумма</code>\nНапример: <code>/pay 123456789 5000</code>")
+
+# Групповой режим: состав чата, рейтинг друзей и дуэли по ответу на сообщение.
+def is_group_chat(m: Message) -> bool:
+    return m.chat.type in ("group", "supergroup")
+
+
+@dp.message(F.text.startswith("/join"))
+async def group_join(m: Message):
+    if not is_group_chat(m):
+        await m.answer("Эта команда работает внутри группового чата.")
+        return
+    u = m.from_user
+    await db.register(u.id, u.username, u.first_name or "Игрок")
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute(
+            "INSERT OR IGNORE INTO group_members(chat_id,user_id,joined_at) VALUES(?,?,?)",
+            (m.chat.id, u.id, datetime.now().isoformat())
+        )
+        await con.commit()
+    await m.answer(f"🤝 {escape(u.first_name or 'Игрок')}, ты участвуешь в MONEY LIFE этого чата!\nЛичный прогресс общий с личным ботом и не сбрасывается.")
+
+
+@dp.message(F.text.startswith("/group"))
+async def group_info(m: Message):
+    if not is_group_chat(m):
+        await m.answer("Добавь бота в групповой чат, чтобы использовать групповые команды.")
+        return
+    async with aiosqlite.connect(db.path) as con:
+        count = (await (await con.execute(
+            "SELECT COUNT(*) FROM group_members WHERE chat_id=?", (m.chat.id,)
+        )).fetchone())[0]
+        total_cash = (await (await con.execute(
+            "SELECT COALESCE(SUM(p.cash+p.bank),0) FROM players p "
+            "JOIN group_members g ON g.user_id=p.user_id WHERE g.chat_id=?", (m.chat.id,)
+        )).fetchone())[0]
+    await m.answer(
+        f"👥 <b>MONEY LIFE — {escape(m.chat.title or 'ГРУППА')}</b>\n\n"
+        f"🎮 Участников: <b>{count}</b>\n"
+        f"💰 Общий капитал участников: <b>{money(total_cash)}</b>\n\n"
+        "Команды для игры:\n"
+        "/join — вступить в игру чата\n"
+        "/grouptop — рейтинг участников\n"
+        "/duel (ответом на сообщение) — вызвать игрока на дуэль\n"
+        "/pay ID сумма — перевести деньги игроку\n\n"
+        "У каждого свой баланс, машины, дома и бизнесы. Прогресс сохраняется между группой и личным ботом."
+    )
+
+
+@dp.message(F.text.startswith("/grouptop"))
+async def group_top(m: Message):
+    if not is_group_chat(m):
+        await m.answer("Команда доступна только в группе.")
+        return
+    async with aiosqlite.connect(db.path) as con:
+        rows = await (await con.execute(
+            "SELECT p.user_id,p.name,p.level,p.cash+p.bank AS total "
+            "FROM players p JOIN group_members g ON g.user_id=p.user_id "
+            "WHERE g.chat_id=? ORDER BY total DESC LIMIT 10", (m.chat.id,)
+        )).fetchall()
+    if not rows:
+        await m.answer("Пока в игре нет участников. Напишите /join, чтобы начать!")
+        return
+    lines = ["🏆 <b>ТОП ИГРОКОВ ЭТОГО ЧАТА</b>"]
+    for i, (uid, name, level, total) in enumerate(rows, 1):
+        lines.append(f"{i}. {escape(name)} · ур. {level} · {money(total)}")
+    await m.answer("\n".join(lines))
+
+
+@dp.message(F.text.startswith("/duel"))
+async def group_duel(m: Message):
+    if not is_group_chat(m):
+        await m.answer("Дуэли доступны в групповых чатах.")
+        return
+    target_message = m.reply_to_message
+    if not target_message or not target_message.from_user:
+        await m.answer("Чтобы вызвать друга, ответь командой /duel на его сообщение.")
+        return
+    uid, opponent = m.from_user.id, target_message.from_user.id
+    if uid == opponent or target_message.from_user.is_bot:
+        await m.answer("Выбери другого участника, не бота.")
+        return
+    async with aiosqlite.connect(db.path) as con:
+        members = await (await con.execute(
+            "SELECT user_id FROM group_members WHERE chat_id=? AND user_id IN (?,?)",
+            (m.chat.id, uid, opponent)
+        )).fetchall()
+        if len(members) != 2:
+            await m.answer("Оба игрока должны вступить в игру командой /join.")
+            return
+        players = await (await con.execute(
+            "SELECT user_id, name, energy, strength, defense FROM players WHERE user_id IN (?,?)",
+            (uid, opponent)
+        )).fetchall()
+        if len(players) != 2:
+            await m.answer("Оба игрока должны сначала написать /join.")
+            return
+        mine = next(p for p in players if p[0] == uid)
+        theirs = next(p for p in players if p[0] == opponent)
+        if mine[2] < 15 or theirs[2] < 5:
+            await m.answer("Недостаточно энергии: атакующему нужно 15, сопернику — 5.")
+            return
+        my_power = mine[3] + mine[4] + random.randint(1, 30)
+        their_power = theirs[3] + theirs[4] + random.randint(1, 30)
+        winner = uid if my_power >= their_power else opponent
+        loser = opponent if winner == uid else uid
+        reward = 5000
+        await con.execute("BEGIN IMMEDIATE")
+        await con.execute("UPDATE players SET energy=energy-15 WHERE user_id=?", (uid,))
+        await con.execute("UPDATE players SET energy=energy-5 WHERE user_id=?", (opponent,))
+        await con.execute("UPDATE players SET cash=cash+?,reputation=reputation+2 WHERE user_id=?", (reward, winner))
+        await con.execute("UPDATE players SET reputation=MAX(0,reputation-1) WHERE user_id=?", (loser,))
+        await con.execute(
+            "INSERT INTO battles(attacker_id,defender_id,winner_id,reward,created_at) VALUES(?,?,?,?,?)",
+            (uid, opponent, winner, reward, datetime.now().isoformat())
+        )
+        await con.commit()
+    await add_xp(winner, 25)
+    winner_name = mine[1] if winner == uid else theirs[1]
+    await m.answer(
+        f"⚔️ <b>ДУЭЛЬ ЗАВЕРШЕНА!</b>\n"
+        f"🏆 Победитель: <b>{escape(winner_name)}</b>\n"
+        f"💰 Награда победителю: {money(reward)}\n"
+        "⭐ Победитель получил +25 XP. Энергия участников потрачена."
+    )
+
 
 @dp.message(F.text.startswith("/pay"))
 async def pay(m):

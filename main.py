@@ -939,6 +939,10 @@ async def car_detail(c):
         car = await (await con.execute("SELECT name,condition,tuning FROM cars WHERE id=? AND user_id=?", (car_id,c.from_user.id))).fetchone()
         listed = await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?", (car_id,))).fetchone()
         auction = await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'", (car_id,))).fetchone()
+        trade_listing = await (await con.execute("SELECT 1 FROM trade_listings WHERE asset_type='car' AND asset_id=?", (car_id,))).fetchone()
+        trade_auction = await (await con.execute("SELECT 1 FROM trade_auctions WHERE asset_type='car' AND asset_id=? AND status='active'", (car_id,))).fetchone()
+        listed = listed or trade_listing
+        auction = auction or trade_auction
     if not car:
         await c.answer("Автомобиль не найден.", show_alert=True)
         return
@@ -1225,7 +1229,9 @@ async def market_list_car(c):
             return
         exists=await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?",(car_id,))).fetchone()
         auction=await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'",(car_id,))).fetchone()
-        if exists or auction:
+        trade_listing=await (await con.execute("SELECT 1 FROM trade_listings WHERE asset_type='car' AND asset_id=?",(car_id,))).fetchone()
+        trade_auction=await (await con.execute("SELECT 1 FROM trade_auctions WHERE asset_type='car' AND asset_id=? AND status='active'",(car_id,))).fetchone()
+        if exists or auction or trade_listing or trade_auction:
             await con.rollback()
             await c.answer("Машина уже выставлена на торги или рынок.",show_alert=True)
             return
@@ -1319,7 +1325,9 @@ async def auction_list(c):
             return
         already = await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'", (car_id,))).fetchone()
         market = await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?", (car_id,))).fetchone()
-        if already or market:
+        trade_listing = await (await con.execute("SELECT 1 FROM trade_listings WHERE asset_type='car' AND asset_id=?", (car_id,))).fetchone()
+        trade_auction = await (await con.execute("SELECT 1 FROM trade_auctions WHERE asset_type='car' AND asset_id=? AND status='active'", (car_id,))).fetchone()
+        if already or market or trade_listing or trade_auction:
             await con.rollback()
             await c.answer("Сначала сними машину с другого объявления.", show_alert=True)
             return

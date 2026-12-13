@@ -22,6 +22,9 @@ from keyboards import main_menu, MENU_CATEGORIES, category_menu
 db = Database()
 dp = Dispatcher(storage=MemoryStorage())
 
+# Ожидаемые пользовательские ставки: не зависят от FSM и переживают переходы между сообщениями.
+CUSTOM_CASINO_PENDING = {}
+
 # Главный администратор проекта MONEY LIFE
 ADMIN_IDS = {8638568946}
 
@@ -267,6 +270,7 @@ async def award_daily_income(uid):
 @dp.message(CommandStart())
 async def start(m: Message, state: FSMContext):
     await state.clear()
+    CUSTOM_CASINO_PENDING.pop(m.from_user.id, None)
     u = m.from_user
     await db.register(u.id, u.username, u.first_name or "Игрок")
     if m.chat.type in ("group", "supergroup"):
@@ -1035,8 +1039,8 @@ async def casino_custom_bet(c, state: FSMContext):
     game=c.data.split(":",1)[1]
     if game not in ("dice","coin","slots","roulette","blackjack"):
         await c.answer("Игра не найдена",show_alert=True); return
-    await state.update_data(casino_game=game)
-    await state.set_state(CasinoBetState.waiting)
+    CUSTOM_CASINO_PENDING[c.from_user.id] = game
+    await state.clear()
     await show(c,"✏️ <b>СВОЯ СТАВКА</b>\nОтправь одним сообщением сумму от 1 до 1 000 000 000 ₽.",[])
 
 @dp.message(CasinoBetState.waiting)
@@ -1640,10 +1644,16 @@ async def unknown(c):
 
 @dp.message()
 async def fallback(m: Message, state: FSMContext):
-    # Резервная обработка пользовательской ставки: не теряем ввод,
-    # даже если state-фильтр выше не поймал сообщение.
-    if await state.get_state() == CasinoBetState.waiting.state:
-        await casino_custom_amount(m, state)
+    # Универсально ловим текст ставки независимо от FSM-состояния.
+    pending_game = CUSTOM_CASINO_PENDING.get(m.from_user.id)
+    if pending_game:
+        raw = (m.text or "").replace(" ", "").replace("_", "").replace(",", "")
+        if not raw.isdigit() or not (1 <= int(raw) <= 1_000_000_000):
+            await m.answer("⛔ Введи целое число от 1 до 1 000 000 000 ₽. Например: 25000")
+            return
+        CUSTOM_CASINO_PENDING.pop(m.from_user.id, None)
+        await state.clear()
+        await run_casino_round(m, m.from_user.id, pending_game, int(raw))
         return
     await m.answer("Используй кнопки игрового меню или команду /start.",reply_markup=main_menu())
 

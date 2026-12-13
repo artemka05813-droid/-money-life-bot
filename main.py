@@ -390,7 +390,7 @@ async def daily(c: CallbackQuery):
             await con.rollback()
             await c.answer("Сначала нажми /start", show_alert=True)
             return
-        last_daily, streak = row
+        last_daily, streak, vip = row
         if last_daily == today_text:
             await con.rollback()
             await c.answer("🎁 Бонус уже получен. Возвращайся завтра!", show_alert=True)
@@ -401,6 +401,7 @@ async def daily(c: CallbackQuery):
             previous_day = None
         streak = streak + 1 if previous_day == today - timedelta(days=1) else 1
         reward = 2_500 + min(streak - 1, 6) * 1_000
+        reward = reward * (100 + VIP_BONUS.get(vip or 'none', 0)) // 100
         if streak % 7 == 0:
             reward += 10_000
         await con.execute(

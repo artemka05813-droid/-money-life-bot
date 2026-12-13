@@ -23,7 +23,12 @@ class Database:
                 shutil.copy2(legacy_path, db_path)
 
         async with aiosqlite.connect(self.path) as db:
+            # Keep SQLite lightweight on the small Railway persistent volume.
             await db.execute("PRAGMA foreign_keys = ON")
+            await db.execute("PRAGMA busy_timeout = 5000")
+            await db.execute("PRAGMA synchronous = NORMAL")
+            await db.execute("PRAGMA temp_store = MEMORY")
+            await db.execute("PRAGMA cache_size = -2000")
 
             await db.executescript("""
             CREATE TABLE IF NOT EXISTS players (
@@ -197,6 +202,7 @@ class Database:
             """)
 
             await db.commit()
+            await db.execute("PRAGMA optimize")
 
     async def register(self, user_id, username, name):
         async with aiosqlite.connect(self.path) as db:

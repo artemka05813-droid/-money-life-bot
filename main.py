@@ -26,24 +26,9 @@ dp = Dispatcher(storage=MemoryStorage())
 
 class GroupMenuOwnershipMiddleware(BaseMiddleware):
     async def __call__(self, handler, event, data):
-        message = getattr(event, "message", None)
-        if message and message.chat.type in ("group", "supergroup"):
-            # Казино использует персональный user_id для каждой ставки.
-            # Разрешаем игроку открыть собственный раунд даже если сообщение меню
-            # ранее было создано другим участником; show() закрепит меню за нажавшим.
-            if isinstance(event, CallbackQuery) and event.data and event.data.startswith(("duel:accept:", "duel:decline:", "casino:", "casino_bet:", "casino_custom:")):
-                return await handler(event, data)
-            async with aiosqlite.connect(db.path) as con:
-                row = await (await con.execute(
-                    "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
-                    (message.chat.id, message.message_id)
-                )).fetchone()
-            if not row or row[0] != event.from_user.id:
-                await event.answer(
-                    "⛔ Это личное игровое меню другого участника. Напиши /start, чтобы открыть своё.",
-                    show_alert=True
-                )
-                return
+        # Кнопки общего меню в группе могут нажимать разные участники.
+        # Все игровые обработчики получают event.from_user.id и работают
+        # с данными нажавшего; проверка адресата дуэли остаётся в её обработчике.
         return await handler(event, data)
 
 dp.callback_query.outer_middleware(GroupMenuOwnershipMiddleware())

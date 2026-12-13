@@ -519,6 +519,7 @@ async def job_action(c):
 @dp.callback_query(F.data == "job:shift")
 async def job_shift(c):
     uid,now=c.from_user.id,time.time()
+    await db.get_player(uid)
     async with aiosqlite.connect(db.path) as con:
         row=await (await con.execute("SELECT job_id,last_shift FROM player_jobs WHERE user_id=?",(uid,))).fetchone()
         player=await (await con.execute("SELECT energy FROM players WHERE user_id=?",(uid,))).fetchone()
@@ -1079,7 +1080,7 @@ async def top(c):
 async def settings(c):
     p=await db.get_player(c.from_user.id)
     if not p: await c.answer("Сначала /start",show_alert=True); return
-    await show(c,f"⚙️ <b>НАСТРОЙКИ</b>\nИгрок: {escape(p['name'])}\nЭнергия: {p['energy']}/100\nЗдоровье: {p['health']}/100",
+    await show(c,f"⚙️ <b>НАСТРОЙКИ</b>\nИгрок: {escape(p['name'])}\nЭнергия: {p['energy']}/100 · +1 каждые 5 мин.\nЗдоровье: {p['health']}/100 · +1 каждые 15 мин.",
                [("✏️ Изменить имя","rename"),("⚡ Восстановить энергию · 2 000 ₽","energy"),
                 ("❤️ Восстановить здоровье · 3 000 ₽","heal"),("🔔 Уведомления: переключить","notifications"),
                 ("📊 Моя статистика","profile")])
@@ -1101,6 +1102,7 @@ async def rename_receive(m,state):
 
 @dp.callback_query(F.data.in_({"energy","heal"}))
 async def restore(c):
+    await db.get_player(c.from_user.id)
     field = "energy" if c.data == "energy" else "health"
     cost = 2000 if field == "energy" else 3000
     label = "Энергия" if field == "energy" else "Здоровье"

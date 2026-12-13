@@ -48,6 +48,10 @@ CARS = [
     ("bugatti", "💎 Bugatti Chiron", 220_000_000, 450_000),
     ("rolls", "👑 Rolls-Royce Phantom", 280_000_000, 520_000),
     ("koenig", "💠 Koenigsegg Jesko", 420_000_000, 800_000),
+    ("supra", "🏎 Toyota Supra GR", 7_500_000, 22_000), ("g63", "🚙 Mercedes-AMG G 63", 32_000_000, 88_000),
+    ("huracan", "🐂 Lamborghini Huracán", 68_000_000, 165_000), ("sf90", "🐎 Ferrari SF90 Stradale", 155_000_000, 330_000),
+    ("rimac", "⚡ Rimac Nevera", 360_000_000, 760_000), ("bentley", "👑 Bentley Continental GT", 72_000_000, 175_000),
+    ("defender", "🧭 Land Rover Defender", 14_000_000, 39_000), ("tesla", "⚡ Tesla Model S Plaid", 24_000_000, 68_000),
 ]
 BUSINESSES = [
     ("shop", "🛒 Продуктовый магазин", 25_000, 1_000),
@@ -62,6 +66,10 @@ BUSINESSES = [
     ("factory", "🏭 Завод", 22_000_000, 1_050_000),
     ("mall", "🏬 Торговый центр", 85_000_000, 4_200_000),
     ("bank", "🏦 Частный банк", 250_000_000, 12_000_000),
+    ("delivery", "📦 Логистическая компания", 3_500_000, 155_000), ("cinema", "🎬 Кинотеатр", 12_000_000, 520_000),
+    ("clinic", "🏥 Частная клиника", 35_000_000, 1_650_000), ("mining", "⛏️ Дата-центр", 65_000_000, 3_100_000),
+    ("airline", "✈️ Авиакомпания", 180_000_000, 8_500_000), ("tech", "🧠 IT-корпорация", 420_000_000, 21_000_000),
+    ("port", "🚢 Морской порт", 650_000_000, 32_000_000),
 ]
 PROPERTIES = [
     ("room", "🛏 Комната в общежитии", 120_000, 1_200),
@@ -75,6 +83,9 @@ PROPERTIES = [
     ("mansion", "🏰 Элитный особняк", 75_000_000, 900_000),
     ("villa", "🌴 Вилла у моря", 140_000_000, 1_650_000),
     ("island", "🏝 Частный остров с резиденцией", 500_000_000, 6_500_000),
+    ("loft", "🏙 Дизайнерский лофт", 4_500_000, 48_000), ("duplex", "🏘 Двухуровневый пентхаус", 28_000_000, 330_000),
+    ("chalet", "🏔 Горное шале", 58_000_000, 680_000), ("palace", "🏛 Дворец", 280_000_000, 3_400_000),
+    ("skyscraper", "🌆 Жилой небоскрёб", 850_000_000, 11_000_000),
 ]
 SHOP_ITEMS = [
     ("phone", "📱 Смартфон", 25_000),
@@ -84,18 +95,14 @@ SHOP_ITEMS = [
     ("suit", "🤵 Дорогой костюм", 500_000),
 ]
 JOBS = [
-    ("courier", "🚴 Курьер", 350, 650, 5),
-    ("cleaner", "🧹 Уборщик", 450, 750, 5),
-    ("cashier", "🛒 Кассир", 550, 900, 6),
-    ("driver", "🚕 Таксист", 700, 1_200, 7),
-    ("cook", "👨‍🍳 Повар", 850, 1_450, 8),
-    ("mechanic", "🔧 Автомеханик", 1_100, 1_900, 9),
-    ("designer", "🎨 Дизайнер", 1_500, 2_400, 10),
-    ("developer", "💻 Разработчик", 2_000, 3_500, 12),
-    ("manager", "📊 Менеджер", 2_500, 4_200, 13),
-    ("doctor", "🩺 Врач", 3_000, 5_000, 15),
-    ("pilot", "✈️ Пилот", 4_500, 7_000, 18),
-    ("director", "👔 Директор", 6_000, 10_000, 20),
+    ("courier", "🚴 Курьер", 350, 650, 5, 1), ("cleaner", "🧹 Уборщик", 450, 750, 5, 1),
+    ("cashier", "🛒 Кассир", 550, 900, 6, 2), ("driver", "🚕 Таксист", 700, 1200, 7, 3),
+    ("cook", "👨‍🍳 Повар", 850, 1450, 8, 4), ("mechanic", "🔧 Автомеханик", 1100, 1900, 9, 6),
+    ("designer", "🎨 Дизайнер", 1500, 2400, 10, 8), ("developer", "💻 Разработчик", 2000, 3500, 12, 10),
+    ("manager", "📊 Менеджер", 2500, 4200, 13, 12), ("doctor", "🩺 Врач", 3000, 5000, 15, 15),
+    ("pilot", "✈️ Пилот", 4500, 7000, 18, 20), ("director", "👔 Директор", 6000, 10000, 20, 25),
+    ("investor", "📈 Инвест-аналитик", 8000, 14000, 22, 30), ("architect", "🏗 Архитектор", 10000, 18000, 24, 35),
+    ("ceo", "💼 Генеральный директор", 18000, 30000, 28, 45), ("astronaut", "🚀 Космический инженер", 30000, 50000, 30, 60),
 ]
 
 class RenameState(StatesGroup):
@@ -232,8 +239,8 @@ async def work(c: CallbackQuery):
     async with aiosqlite.connect(db.path) as con:
         cur = await con.execute("SELECT job_id FROM player_jobs WHERE user_id=?", (c.from_user.id,))
         selected = await cur.fetchone()
-    rows = [(f"{label} · {money(low)}–{money(high)} за смену", f"job:{jid}")
-            for jid,label,low,high,xp in JOBS]
+    level = (await db.get_player(c.from_user.id))["level"]
+    rows = [(f"{label} · {money(low)}–{money(high)} · ур. {req}", f"job:{jid}") for jid,label,low,high,energy,req in JOBS if level >= req]
     rows.insert(0, ("🧑‍💼 Моя текущая профессия", "job:current"))
     await show(c, "💼 <b>ЦЕНТР КАРЬЕРЫ</b>\nВыбери профессию. Чем выше квалификация, тем больше зарплата.\n"
                + (f"\nТекущая работа: {selected[0]}" if selected else "\nТы пока без профессии."), rows)
@@ -253,6 +260,9 @@ async def job_action(c):
     action=c.data.split(":")[1]
     if action in ("current","shift"): return
     job=next((x for x in JOBS if x[0]==action),None)
+    player = await db.get_player(c.from_user.id)
+    if job and player["level"] < job[5]:
+        await c.answer("Для этой работы нужен уровень "+str(job[5]),show_alert=True); return
     if not job: await c.answer("Профессия не найдена",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
         await con.execute("INSERT INTO player_jobs(user_id,job_id,last_shift) VALUES(?,?,0) "
@@ -270,6 +280,9 @@ async def job_shift(c):
         if not row:
             await c.answer("Сначала выбери профессию.",show_alert=True); return
         job=next(x for x in JOBS if x[0]==row[0])
+        level_row=await (await con.execute("SELECT level FROM players WHERE user_id=?",(uid,))).fetchone()
+        if level_row[0] < job[5]:
+            await c.answer("Работа закрыта: нужен уровень "+str(job[5]),show_alert=True); return
         cooldown=WORK_COOLDOWN*2
         remaining=int(cooldown-(now-row[1]))
         if remaining>0:
@@ -338,7 +351,8 @@ async def buy_car(c):
         await con.execute("INSERT INTO cars(user_id,car_id,name,price,created_at) VALUES(?,?,?,?,?)",
                           (c.from_user.id, cid, name, price, date.today().isoformat()))
         await con.commit()
-    await show(c, f"🎉 Ты приобрёл {name}!\nСтоимость: {money(price)}\nРейтинг авто: {rating}")
+    await c.message.answer_photo("https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000", caption=f"🎉 <b>НОВЫЙ АВТОМОБИЛЬ!</b>\n{name}\nСтоимость: {money(price)}\nРейтинг авто: {rating}")
+    await c.answer()
 
 @dp.callback_query(F.data == "garage")
 async def garage(c):
@@ -385,7 +399,8 @@ async def buy_business(c):
         await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
                           (c.from_user.id,iid,name,income,date.today().isoformat()))
         await con.commit()
-    await show(c,f"🏢 Куплено: {name}\nПассивный доход: {money(income)} в сутки", [("Мои активы", "assets")])
+    await c.message.answer_photo("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000", caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(income)} в сутки")
+    await show(c,"Покупка сохранена!",[("Мои активы","assets")])
 
 @dp.callback_query(F.data == "realty")
 async def realty(c): await catalog(c, "🏠 <b>НЕДВИЖИМОСТЬ</b> · Ежедневная аренда", PROPERTIES, "buyprop")
@@ -400,7 +415,8 @@ async def buy_property(c):
         await con.execute("INSERT INTO properties(user_id,property_id,name,price,rent,last_income) VALUES(?,?,?,?,?,?)",
                           (c.from_user.id,iid,name,price,rent,date.today().isoformat()))
         await con.commit()
-    await show(c,f"🏠 Куплено: {name}\nАренда: {money(rent)} в сутки", [("Мои активы", "assets")])
+    await c.message.answer_photo("https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1000", caption=f"🏠 <b>НОВАЯ НЕДВИЖИМОСТЬ!</b>\n{name}\nАренда: {money(rent)} в сутки")
+    await show(c,"Покупка сохранена!",[("Мои активы","assets")])
 
 @dp.callback_query(F.data == "assets")
 async def assets(c):
@@ -575,22 +591,48 @@ async def game_answer(c):
 
 @dp.callback_query(F.data == "casino")
 async def casino(c):
-    await show(c,"🎰 <b>КАЗИНО</b>\nВыбери ставку. Угадай цвет и получи x2. Игра на виртуальную валюту.",
-               [(f"Поставить {money(n)}","bet:"+str(n)) for n in (500,1000,5000,10000)])
+    await show(c,"🎰 <b>КАЗИНО MONEY LIFE</b>\\nТолько виртуальные деньги. Выбери игру:",
+        [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),("🎰 Слоты — до x5","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),("🃏 Блэкджек — x2","casino:blackjack")])
 
-@dp.callback_query(F.data.startswith("bet:"))
-async def casino_bet(c):
-    bet=int(c.data.split(":")[1])
-    if not await db.remove_money(c.from_user.id,bet): await c.answer("Недостаточно наличных!",show_alert=True); return
-    win=random.choice([True,False,False])
-    prize=bet*2 if win else 0
+@dp.callback_query(F.data.startswith("casino:"))
+async def casino_choose(c):
+    game=c.data.split(":",1)[1]
+    if game not in ("dice","coin","slots","roulette","blackjack"):
+        await c.answer("Игра не найдена",show_alert=True); return
+    await show(c,"💵 <b>ВЫБЕРИ СТАВКУ</b>",[(f"Поставить {money(n)}",f"casino_bet:{game}:{n}") for n in (500,1000,5000,10000,25000)])
+
+@dp.callback_query(F.data.startswith("casino_bet:"))
+async def casino_play(c):
+    try:
+        _,game,raw=c.data.split(":"); bet=int(raw)
+    except Exception:
+        await c.answer("Ошибка ставки",show_alert=True); return
+    if game not in ("dice","coin","slots","roulette","blackjack") or bet not in (500,1000,5000,10000,25000):
+        await c.answer("Недопустимая ставка",show_alert=True); return
+    if not await db.remove_money(c.from_user.id,bet):
+        await c.answer("Недостаточно наличных!",show_alert=True); return
+    if game=="dice":
+        x,y=random.randint(1,6),random.randint(1,6); multiplier=2 if x>y else 0
+        detail=f"🎲 Твой кубик: {x}\\nКубик казино: {y}"
+    elif game=="coin":
+        won=random.random()<0.5; multiplier=1.9 if won else 0; detail="🪙 Монетка подброшена!"
+    elif game=="slots":
+        symbols=["🍒","🍋","🍇","💎","7️⃣"]; result=[random.choice(symbols) for _ in range(3)]
+        same=len(set(result))==1; multiplier=(5 if result[0]=="7️⃣" else 3) if same else (1.5 if len(set(result))==2 else 0)
+        detail="🎰 "+" | ".join(result)
+    elif game=="roulette":
+        number=random.randint(0,36); multiplier=12 if number==7 else (3 if number in (17,27) else 0)
+        detail=f"🎡 Выпало число: {number}"
+    else:
+        player,dealer=random.randint(16,21),random.randint(17,21)
+        multiplier=2 if player>dealer else (1 if player==dealer else 0)
+        detail=f"🃏 Ты: {player}\\nДилер: {dealer}"
+    prize=int(bet*multiplier)
     if prize: await db.add_money(c.from_user.id,prize)
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("INSERT INTO casino_history(user_id,game,bet,result,created_at) VALUES(?,?,?,?,?)",
-                          (c.from_user.id,"luck",bet,prize,datetime.now().isoformat()))
+        await con.execute("INSERT INTO casino_history(user_id,game,bet,result,created_at) VALUES(?,?,?,?,?)",(c.from_user.id,game,bet,prize,datetime.now().isoformat()))
         await con.commit()
-    await show(c,("🎉 <b>ПОБЕДА!</b>" if win else "😔 <b>НЕ ПОВЕЗЛО</b>")+f"\nСтавка: {money(bet)}\n"+(f"Выигрыш: {money(prize)}" if win else "Попробуй ещё раз."),
-               [("🎰 Ещё раунд","casino")])
+    await show(c,detail+f"\\nСтавка: {money(bet)}\\nВозврат: {money(prize)}\\n"+("🏆 Выигрыш!" if prize>bet else ("🤝 Ничья!" if prize==bet else "😔 Не повезло.")),[("🔁 Ещё раунд",f"casino:{game}"),("🎰 Все игры","casino")])
 
 @dp.callback_query(F.data == "robbery")
 async def robbery(c):

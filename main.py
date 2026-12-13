@@ -659,9 +659,42 @@ async def bank_operation(c: CallbackQuery):
                [(f"➖ Снять {money(n)}", f"withdraw:{n}") for n in (1000, 5000, 25000, 100000)])
 
 
-async def catalog(c, title, items, prefix):
-    rows = [(f"{label} · {money(price)}", f"{prefix}:{item_id}") for item_id, label, price, *rest in items]
-    await show(c, title + "\n\nВыбери вариант:", rows)
+async def catalog(c, title, items, prefix, page=0):
+    per_page = 5
+    total_pages = max(1, (len(items) + per_page - 1) // per_page)
+    page = max(0, min(page, total_pages - 1))
+    start = page * per_page
+    current = items[start:start + per_page]
+    rows = [(f"{label} · {money(price)}", f"{prefix}:{item_id}") for item_id, label, price, *rest in current]
+    if page > 0:
+        rows.append(("⬅️ Предыдущие 5", f"catalogpage:{prefix}:{page - 1}"))
+    if page < total_pages - 1:
+        rows.append(("Следующие 5 ➡️", f"catalogpage:{prefix}:{page + 1}"))
+    await show(
+        c,
+        f"{title}\n📄 Страница <b>{page + 1}/{total_pages}</b> · Позиций: {len(items)}\n\nВыбери вариант:",
+        rows
+    )
+
+@dp.callback_query(F.data.startswith("catalogpage:"))
+async def catalog_page(c: CallbackQuery):
+    try:
+        _, prefix, raw_page = c.data.split(":")
+        page = int(raw_page)
+    except (ValueError, TypeError):
+        await c.answer("Страница не найдена.", show_alert=True)
+        return
+    catalogs = {
+        "buycar": ("🚘 <b>ПРЕМИАЛЬНЫЙ АВТОСАЛОН</b>", CARS),
+        "buybiz": ("🏢 <b>БИЗНЕС-ИМПЕРИЯ</b> · Доход начисляется раз в день", BUSINESSES),
+        "buyprop": ("🏠 <b>НЕДВИЖИМОСТЬ</b> · Ежедневная аренда", PROPERTIES),
+        "buyitem": ("🛍️ <b>ПРЕМИУМ-МАГАЗИН</b>", SHOP_ITEMS),
+    }
+    entry = catalogs.get(prefix)
+    if not entry:
+        await c.answer("Каталог не найден.", show_alert=True)
+        return
+    await catalog(c, entry[0], entry[1], prefix, page)
 
 @dp.callback_query(F.data == "cars")
 async def cars(c): await catalog(c, "🚘 <b>ПРЕМИАЛЬНЫЙ АВТОСАЛОН</b>", CARS, "buycar")

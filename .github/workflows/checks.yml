@@ -1,0 +1,54 @@
+name: Python checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  syntax-and-sql:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+      - name: Compile Python files
+        run: python -m py_compile main.py database.py keyboards.py trading.py config.py
+      - name: Smoke-test SQLite upkeep queries
+        run: |
+          python - <<'PY'
+          import sqlite3
+          con = sqlite3.connect(":memory:")
+          con.executescript("""
+          CREATE TABLE cars(user_id INTEGER, price INTEGER);
+          CREATE TABLE properties(user_id INTEGER, price INTEGER);
+          CREATE TABLE businesses(user_id INTEGER, income INTEGER);
+          INSERT INTO cars VALUES(1, 180000), (1, 1000000);
+          INSERT INTO properties VALUES(1, 120000), (1, 5000000);
+          INSERT INTO businesses VALUES(1, 25000), (1, 1000000);
+          """)
+          uid = 1
+          car = con.execute(
+              "SELECT COALESCE(SUM(MAX(100, CAST(price * 0.0005 AS INTEGER))),0) FROM cars WHERE user_id=?",
+              (uid,)
+          ).fetchone()[0]
+          home = con.execute(
+              "SELECT COALESCE(SUM(MAX(100, CAST(price * 0.0008 AS INTEGER))),0) FROM properties WHERE user_id=?",
+              (uid,)
+          ).fetchone()[0]
+          business = con.execute(
+              "SELECT COALESCE(SUM(CAST(income * 1.15 * 0.10 AS INTEGER)),0) FROM businesses WHERE user_id=?",
+              (uid,)
+          ).fetchone()[0]
+          assert car == 590, car
+          assert home == 4120, home
+          assert business == 117875, business
+          print("SQLite upkeep queries passed.")
+          PY

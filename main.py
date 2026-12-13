@@ -1541,7 +1541,7 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
     jackpot_line = f"\n💎 ПРОГРЕССИВНЫЙ ДЖЕКПОТ: +{money(jackpot_win)}!" if jackpot_win else ""
     if game == "slots":
         net = prize + jackpot_win - bet
-        net_line = f"\nЧистый итог: {' + ' if net >= 0 else ''}{money(net)}"
+        net_line = f"\nЧистый итог: {' +' if net >= 0 else ''}{money(net)}"
         result_text = detail + f"\nСтавка: {money(bet)}\nВыплата: {money(prize)}{jackpot_line}{net_line}\n{outcome}"
     else:
         result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}{jackpot_line}\n{outcome}"

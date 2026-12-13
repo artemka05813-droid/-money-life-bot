@@ -905,7 +905,7 @@ async def buy_business(c):
     if not await db.remove_money(c.from_user.id,price): await c.answer("Не хватает денег!",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
         await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
-                          (c.from_user.id,iid,name,income,datetime.now().isoformat(timespec="seconds"))
+                          (c.from_user.id,iid,name,income,datetime.now().isoformat(timespec="seconds")))
         await con.commit()
     await c.message.answer_photo("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000", caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(max(1, income // 4))} каждые 6 часов")
     await show(c,"Покупка сохранена!",[("Мои активы","assets")])

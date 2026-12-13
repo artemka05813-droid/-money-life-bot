@@ -260,15 +260,31 @@ def kb(rows=(), back=True):
     return b.as_markup()
 
 async def show(c, text, rows=(), back=True):
-    try:
-        await c.message.edit_text(text, reply_markup=kb(rows, back))
-        sent = c.message
-    except Exception:
-        sent = await c.message.answer(text, reply_markup=kb(rows, back))
-    # Обновляем владельца и при редактировании, и при отправке нового сообщения.
-    # Иначе в группе в БД остаётся старый владелец, и свой экран казино
-    # ошибочно блокируется как меню другого игрока.
-    if sent.chat.type in ("group", "supergroup"):
+    sent = None
+    is_group = c.message.chat.type in ("group", "supergroup")
+    if is_group:
+        # В группе нельзя редактировать общее сообщение другого участника:
+        # иначе меню одного игрока становится меню последнего нажавшего.
+        async with aiosqlite.connect(db.path) as con:
+            owner = await (await con.execute(
+                "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
+                (c.message.chat.id, c.message.message_id)
+            )).fetchone()
+        if owner and int(owner[0]) == c.from_user.id:
+            try:
+                await c.message.edit_text(text, reply_markup=kb(rows, back))
+                sent = c.message
+            except Exception:
+                sent = await c.message.answer(text, reply_markup=kb(rows, back))
+        else:
+            sent = await c.message.answer(text, reply_markup=kb(rows, back))
+    else:
+        try:
+            await c.message.edit_text(text, reply_markup=kb(rows, back))
+            sent = c.message
+        except Exception:
+            sent = await c.message.answer(text, reply_markup=kb(rows, back))
+    if sent and sent.chat.type in ("group", "supergroup"):
         async with aiosqlite.connect(db.path) as con:
             await con.execute(
                 "INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
@@ -407,14 +423,55 @@ async def category_handler(c: CallbackQuery):
         await c.answer("Раздел не найден", show_alert=True)
         return
     title, _ = MENU_CATEGORIES[category]
-    await c.message.edit_text(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=category_menu(category))
+    markup = category_menu(category)
+    if c.message.chat.type in ("group", "supergroup"):
+        async with aiosqlite.connect(db.path) as con:
+            owner = await (await con.execute(
+                "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
+                (c.message.chat.id, c.message.message_id)
+            )).fetchone()
+        if not owner or int(owner[0]) != c.from_user.id:
+            sent = await c.message.answer(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=markup)
+        else:
+            try:
+                await c.message.edit_text(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=markup)
+                sent = c.message
+            except Exception:
+                sent = await c.message.answer(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=markup)
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute("INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
+                              (sent.chat.id, sent.message_id, c.from_user.id))
+            await con.commit()
+    else:
+        await c.message.edit_text(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=markup)
     await c.answer()
 
 
 @dp.callback_query(F.data == "main_menu")
 async def main_menu_handler(c: CallbackQuery, state: FSMContext):
     await state.clear()
-    await c.message.edit_text(f"🌆 <b>{GAME_NAME}</b>\nГлавное игровое меню:", reply_markup=main_menu())
+    text = f"🌆 <b>{GAME_NAME}</b>\nГлавное игровое меню:"
+    markup = main_menu()
+    if c.message.chat.type in ("group", "supergroup"):
+        async with aiosqlite.connect(db.path) as con:
+            owner = await (await con.execute(
+                "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
+                (c.message.chat.id, c.message.message_id)
+            )).fetchone()
+        if not owner or int(owner[0]) != c.from_user.id:
+            sent = await c.message.answer(text, reply_markup=markup)
+        else:
+            try:
+                await c.message.edit_text(text, reply_markup=markup)
+                sent = c.message
+            except Exception:
+                sent = await c.message.answer(text, reply_markup=markup)
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute("INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
+                              (sent.chat.id, sent.message_id, c.from_user.id))
+            await con.commit()
+    else:
+        await c.message.edit_text(text, reply_markup=markup)
     await c.answer()
 
 @dp.callback_query(F.data == "profile")

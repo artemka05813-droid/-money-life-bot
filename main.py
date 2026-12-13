@@ -1916,7 +1916,10 @@ def admin_keyboard():
     b = InlineKeyboardBuilder()
     b.button(text="📊 Статистика проекта", callback_data="admin:stats")
     b.button(text="🏆 Топ игроков", callback_data="admin:top")
-    b.button(text="📖 Список команд", callback_data="admin:help")
+    b.button(text="🎮 Управление игроками", callback_data="admin:players")
+    b.button(text="🧰 Выдать имущество", callback_data="admin:assets")
+    b.button(text="📣 Рассылка", callback_data="admin:broadcast")
+    b.button(text="📖 Все команды", callback_data="admin:help")
     b.adjust(1)
     return b.as_markup()
 
@@ -1951,9 +1954,15 @@ async def admin_actions(c: CallbackQuery):
         await c.answer("⛔ Нет доступа.", show_alert=True)
         return
     action = c.data.split(":", 1)[1]
-    if action == "help":
+    if action in ("help", "players", "assets", "broadcast"):
+        sections = {
+            "help": "🛠 <b>ПОЛНЫЙ СПИСОК КОМАНД</b>\n",
+            "players": "🎮 <b>УПРАВЛЕНИЕ ИГРОКАМИ</b>\n",
+            "assets": "🧰 <b>ВЫДАЧА ИМУЩЕСТВА</b>\n",
+            "broadcast": "📣 <b>РАССЫЛКА</b>\n",
+        }
         await c.message.answer(
-            "🛠 <b>КОМАНДЫ АДМИНИСТРАТОРА</b>\n"
+            sections[action]
             "/player ID — карточка игрока\n"
             "/give ID сумма — выдать наличные\n"
             "/take ID сумма — забрать наличные\n"
@@ -1963,7 +1972,16 @@ async def admin_actions(c: CallbackQuery):
             "/addxp ID количество — добавить опыт\n"
             "/setenergy ID 0-100 — энергия\n"
             "/sethealth ID 0-100 — здоровье\n"
-            "/broadcast текст — рассылка всем игрокам"
+            "/setrep ID число — репутация\n"
+            "/setstrength ID число — сила\n"
+            "/setdefense ID число — защита\n"
+            "/addcash ID сумма — добавить наличные\n"
+            "/addbank ID сумма — добавить в банк\n"
+            "/givecar ID car_id — выдать машину\n"
+            "/givehome ID property_id — выдать недвижимость\n"
+            "/givebiz ID business_id — выдать бизнес\n"
+            "/broadcast текст — рассылка всем игрокам\n\n"
+            "ID предметов для выдачи смотри в коде каталога: car_id / property_id / business_id."
         )
     elif action == "stats":
         async with aiosqlite.connect(db.path) as con:
@@ -2028,7 +2046,8 @@ async def admin_change_player(m: Message, field: str, value: int, mode: str = "s
         amount = int(parts[2])
     except (ValueError, IndexError):
         await m.answer(f"Формат команды: {parts[0]} ID число"); return
-    limits = {"cash": 10**12, "bank": 10**12, "level": 1000, "energy": 100, "health": 100}
+    limits = {"cash": 10**12, "bank": 10**12, "level": 1000, "energy": 100, "health": 100,
+              "reputation": 10**9, "strength": 10**6, "defense": 10**6}
     if amount < 0 or amount > limits[field] or (field in ("level",) and amount < 1):
         await m.answer("⛔ Значение вне допустимого диапазона."); return
     async with aiosqlite.connect(db.path) as con:
@@ -2126,6 +2145,76 @@ async def admin_add_xp(m: Message):
     await db.add_xp(uid, amount)
     await m.answer(f"⭐ Игроку <code>{uid}</code> добавлено {amount} XP.")
 
+
+
+@dp.message(F.text.startswith("/setrep "))
+async def admin_set_rep(m: Message):
+    await admin_change_player(m, "reputation", 0)
+
+@dp.message(F.text.startswith("/setstrength "))
+async def admin_set_strength(m: Message):
+    await admin_change_player(m, "strength", 0)
+
+@dp.message(F.text.startswith("/setdefense "))
+async def admin_set_defense(m: Message):
+    await admin_change_player(m, "defense", 0)
+
+@dp.message(F.text.startswith("/addcash "))
+async def admin_add_cash(m: Message):
+    await admin_change_player(m, "cash", 0, "add")
+
+@dp.message(F.text.startswith("/addbank "))
+async def admin_add_bank(m: Message):
+    await admin_change_player(m, "bank", 0, "add")
+
+async def admin_give_asset(m: Message, kind: str):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    try:
+        _, raw_uid, item_id = m.text.split()
+        uid = int(raw_uid)
+    except (ValueError, TypeError):
+        await m.answer(f"Формат: /give{kind} ID item_id"); return
+    player = await db.get_player(uid)
+    if not player:
+        await m.answer("Игрок не найден."); return
+    if kind == "car":
+        item = next((x for x in CARS if x[0] == item_id), None)
+        if not item:
+            await m.answer("Машина с таким car_id не найдена."); return
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute("INSERT INTO cars(user_id,car_id,name,price,created_at) VALUES(?,?,?,?,?)",
+                              (uid, item[0], item[1], item[2], date.today().isoformat()))
+            await con.commit()
+    elif kind == "home":
+        item = next((x for x in PROPERTIES if x[0] == item_id), None)
+        if not item:
+            await m.answer("Недвижимость с таким property_id не найдена."); return
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute("INSERT INTO properties(user_id,property_id,name,price,rent,last_income) VALUES(?,?,?,?,?,?)",
+                              (uid, item[0], item[1], item[2], item[3], date.today().isoformat()))
+            await con.commit()
+    else:
+        item = next((x for x in BUSINESSES if x[0] == item_id), None)
+        if not item:
+            await m.answer("Бизнес с таким business_id не найден."); return
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
+                              (uid, item[0], item[1], item[3], date.today().isoformat()))
+            await con.commit()
+    await m.answer(f"✅ Выдано игроку <code>{uid}</code>: {escape(item[1])}.")
+
+@dp.message(F.text.startswith("/givecar "))
+async def admin_give_car(m: Message):
+    await admin_give_asset(m, "car")
+
+@dp.message(F.text.startswith("/givehome "))
+async def admin_give_home(m: Message):
+    await admin_give_asset(m, "home")
+
+@dp.message(F.text.startswith("/givebiz "))
+async def admin_give_business(m: Message):
+    await admin_give_asset(m, "biz")
 
 @dp.message(F.text.startswith("/broadcast "))
 async def admin_broadcast(m: Message):

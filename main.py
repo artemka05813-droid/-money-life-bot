@@ -6,6 +6,7 @@ from html import escape
 
 import aiosqlite
 from aiogram import Bot, Dispatcher, F
+from aiogram.dispatcher.middlewares.base import BaseMiddleware
 from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
@@ -21,6 +22,25 @@ from keyboards import main_menu, MENU_CATEGORIES, category_menu
 
 db = Database()
 dp = Dispatcher(storage=MemoryStorage())
+
+class GroupMenuOwnershipMiddleware(BaseMiddleware):
+    async def __call__(self, handler, event, data):
+        message = getattr(event, "message", None)
+        if message and message.chat.type in ("group", "supergroup"):
+            async with aiosqlite.connect(db.path) as con:
+                row = await (await con.execute(
+                    "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
+                    (message.chat.id, message.message_id)
+                )).fetchone()
+            if not row or row[0] != event.from_user.id:
+                await event.answer(
+                    "⛔ Это личное игровое меню другого участника. Напиши /start, чтобы открыть своё.",
+                    show_alert=True
+                )
+                return
+        return await handler(event, data)
+
+dp.callback_query.outer_middleware(GroupMenuOwnershipMiddleware())
 
 # Ожидаемые пользовательские ставки: не зависят от FSM и переживают переходы между сообщениями.
 CUSTOM_CASINO_PENDING = {}
@@ -194,7 +214,14 @@ async def show(c, text, rows=(), back=True):
     try:
         await c.message.edit_text(text, reply_markup=kb(rows, back))
     except Exception:
-        await c.message.answer(text, reply_markup=kb(rows, back))
+        sent = await c.message.answer(text, reply_markup=kb(rows, back))
+        if c.message.chat.type in ("group", "supergroup"):
+            async with aiosqlite.connect(db.path) as con:
+                await con.execute(
+                    "INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
+                    (c.message.chat.id, sent.message_id, c.from_user.id)
+                )
+                await con.commit()
     await c.answer()
 
 async def ensure_player(uid):
@@ -236,6 +263,10 @@ async def init_extra():
         CREATE TABLE IF NOT EXISTS group_members(
           chat_id INTEGER NOT NULL, user_id INTEGER NOT NULL, joined_at TEXT NOT NULL,
           PRIMARY KEY(chat_id, user_id),
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS group_menu_messages(
+          chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
+          PRIMARY KEY(chat_id, message_id),
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         """)
         for migration in (
@@ -288,11 +319,19 @@ async def start(m: Message, state: FSMContext):
                 (m.chat.id, u.id, datetime.now().isoformat())
             )
             await con.commit()
-    await m.answer(
+    sent = await m.answer(
         f"🌆 <b>{GAME_NAME} — ULTIMATE</b>\n"
         f"Добро пожаловать, {escape(u.first_name or 'Игрок')}!\n\n"
+        "Это твоё личное игровое меню. Нажимать кнопки сможешь только ты.\n"
         "Выбирай раздел ниже:",
         reply_markup=main_menu())
+    if m.chat.type in ("group", "supergroup"):
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute(
+                "INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
+                (m.chat.id, sent.message_id, u.id)
+            )
+            await con.commit()
 
 @dp.callback_query(F.data.startswith("menu:"))
 async def category_handler(c: CallbackQuery):

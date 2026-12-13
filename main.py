@@ -116,6 +116,9 @@ class RenameState(StatesGroup):
 class ClanState(StatesGroup):
     waiting = State()
 
+class CasinoBetState(StatesGroup):
+    waiting = State()
+
 
 JOB_PHOTOS = {
     "courier":"https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1000",
@@ -1019,11 +1022,33 @@ async def casino(c):
         [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),("🎰 Слоты — до x5","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),("🃏 Блэкджек — x2","casino:blackjack")])
 
 @dp.callback_query(F.data.startswith("casino:"))
-async def casino_choose(c):
+async def casino_choose(c, state: FSMContext):
     game=c.data.split(":",1)[1]
     if game not in ("dice","coin","slots","roulette","blackjack"):
         await c.answer("Игра не найдена",show_alert=True); return
-    await show(c,"💵 <b>ВЫБЕРИ СТАВКУ</b>",[(f"Поставить {money(n)}",f"casino_bet:{game}:{n}") for n in (500,1000,5000,10000,25000)])
+    rows=[(f"Поставить {money(n)}",f"casino_bet:{game}:{n}") for n in (500,1000,5000,10000,25000)]
+    rows.append(("✏️ Ввести свою сумму",f"casino_custom:{game}"))
+    await show(c,"💵 <b>ВЫБЕРИ СТАВКУ</b>\nИли введи свою сумму:",rows)
+
+@dp.callback_query(F.data.startswith("casino_custom:"))
+async def casino_custom_bet(c, state: FSMContext):
+    game=c.data.split(":",1)[1]
+    if game not in ("dice","coin","slots","roulette","blackjack"):
+        await c.answer("Игра не найдена",show_alert=True); return
+    await state.update_data(casino_game=game)
+    await state.set_state(CasinoBetState.waiting)
+    await show(c,"✏️ <b>СВОЯ СТАВКА</b>\nОтправь одним сообщением сумму от 1 до 1 000 000 000 ₽.",[])
+
+@dp.message(CasinoBetState.waiting)
+async def casino_custom_amount(m: Message, state: FSMContext):
+    raw=(m.text or "").replace(" ","").replace("_","")
+    if not raw.isdigit() or not (1 <= int(raw) <= 1_000_000_000):
+        await m.answer("⛔ Введи целое число от 1 до 1 000 000 000 ₽.")
+        return
+    data=await state.get_data()
+    game=data.get("casino_game")
+    await state.clear()
+    await run_casino_round(m, m.from_user.id, game, int(raw))
 
 @dp.callback_query(F.data.startswith("casino_bet:"))
 async def casino_play(c):
@@ -1033,23 +1058,30 @@ async def casino_play(c):
     except Exception:
         await c.answer("Ошибка ставки", show_alert=True)
         return
-    if game not in ("dice", "coin", "slots", "roulette", "blackjack") or bet not in (500, 1000, 5000, 10000, 25000):
+    if game not in ("dice","coin","slots","roulette","blackjack") or not (1 <= bet <= 1_000_000_000):
         await c.answer("Недопустимая ставка", show_alert=True)
         return
-    if not await db.remove_money(c.from_user.id, bet):
-        await c.answer("Недостаточно наличных!", show_alert=True)
+    await run_casino_round(c.message, c.from_user.id, game, bet, c)
+
+async def run_casino_round(message, uid: int, game: str, bet: int, callback=None):
+    if game not in ("dice","coin","slots","roulette","blackjack") or not (1 <= bet <= 1_000_000_000):
+        if callback: await callback.answer("Недопустимая ставка",show_alert=True)
+        else: await message.answer("⛔ Недопустимая ставка.")
         return
+    if not await db.remove_money(uid, bet):
+        if callback: await callback.answer("Недостаточно наличных!",show_alert=True)
+        else: await message.answer("Недостаточно наличных для такой ставки.")
+        return
+    if callback: await callback.answer("🎮 Игра начинается!")
 
     if game == "dice":
-        await c.answer("🎲 Бросаем кубики!")
-        player_roll = await c.message.answer_dice(emoji="🎲")
-        house_roll = await c.message.answer_dice(emoji="🎲")
+        player_roll = await message.answer_dice(emoji="🎲")
+        house_roll = await message.answer_dice(emoji="🎲")
         x, y = player_roll.dice.value, house_roll.dice.value
         multiplier = 2 if x > y else (1 if x == y else 0)
         detail = f"🎲 Твой бросок: {x}\n🎲 Казино: {y}"
     elif game == "coin":
-        await c.answer("🪙 Подбрасываем монету!")
-        flip = await c.message.answer("🪙 Монета подбрасывается...")
+        flip = await message.answer("🪙 Монета подбрасывается...")
         for frame in ("🪙  ◉", "◉  🪙", "🪙  ◉"):
             await flip.edit_text(frame)
             await asyncio.sleep(0.45)
@@ -1058,15 +1090,10 @@ async def casino_play(c):
         await flip.edit_text("🪙 Орёл!" if won else "🪙 Решка!")
         detail = "🪙 Монетка остановилась."
     elif game == "slots":
-        await c.answer("🎰 Крутим барабаны!")
-        symbols = ("🍒", "🍋", "🍇", "🔔", "⭐", "7️⃣")
+        # Старая нативная анимация Telegram для слотов.
+        await message.answer_dice(emoji="🎰")
+        symbols = ("🍒","🍋","🍇","🔔","⭐","7️⃣")
         reels = [random.choice(symbols) for _ in range(3)]
-        slot_message = await c.message.answer("🎰 | 🎰 | 🎰")
-        for _ in range(4):
-            frame = " | ".join(random.choice(symbols) for _ in range(3))
-            await slot_message.edit_text(f"🎰 {frame}")
-            await asyncio.sleep(0.35)
-        await slot_message.edit_text(f"🎰 {' | '.join(reels)}")
         if reels[0] == reels[1] == reels[2]:
             multiplier = 5
             slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Джекпот x5!"
@@ -1078,34 +1105,33 @@ async def casino_play(c):
             slot_result = "😔 Комбинация не совпала."
         detail = f"🎰 Барабаны остановились!\n{' | '.join(reels)}\n{slot_result}"
     elif game == "roulette":
-        await c.answer("🎡 Запускаем рулетку!")
-        wheel = await c.message.answer("🎡 Рулетка вращается...")
-        for frame in ("🎡 🔴 ⚫ 🔴", "🔴 🎡 ⚫ 🔴", "⚫ 🔴 🎡 ⚫", "🔴 ⚫ 🔴 🎡"):
+        wheel = await message.answer("🎡 Рулетка вращается...")
+        for frame in ("🎡 🔴 ⚫ 🔴","🔴 🎡 ⚫ 🔴","⚫ 🔴 🎡 ⚫","🔴 ⚫ 🔴 🎡"):
             await wheel.edit_text(frame)
             await asyncio.sleep(0.35)
-        number = random.randint(0, 36)
-        multiplier = 12 if number == 7 else (3 if number in (17, 27) else 0)
+        number = random.randint(0,36)
+        multiplier = 12 if number == 7 else (3 if number in (17,27) else 0)
         await wheel.edit_text(f"🎡 Выпало число: {number}")
         detail = f"🎡 Результат рулетки: {number}"
     else:
-        await c.answer("🃏 Раздаём карты!")
-        cards = await c.message.answer("🃏 🂠  🂠  🂠")
+        cards = await message.answer("🃏 🂠  🂠  🂠")
         await asyncio.sleep(0.8)
-        player, dealer = random.randint(16, 21), random.randint(17, 21)
+        player, dealer = random.randint(16,21), random.randint(17,21)
         await cards.edit_text(f"🃏 Твои карты: {player}\n🂠 Дилер: {dealer}")
         multiplier = 2 if player > dealer else (1 if player == dealer else 0)
         detail = f"🃏 Ты: {player}\nДилер: {dealer}"
 
     prize = int(bet * multiplier)
     if prize:
-        await db.add_money(c.from_user.id, prize)
+        await db.add_money(uid, prize)
     async with aiosqlite.connect(db.path) as con:
         await con.execute("INSERT INTO casino_history(user_id,game,bet,result,created_at) VALUES(?,?,?,?,?)",
-                          (c.from_user.id, game, bet, prize, datetime.now().isoformat()))
+                          (uid,game,bet,prize,datetime.now().isoformat()))
         await con.commit()
     outcome = "🏆 Выигрыш!" if prize > bet else ("🤝 Ничья!" if prize == bet else "😔 Не повезло.")
-    await show(c, detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}\n{outcome}",
-               [("🔁 Ещё раунд", f"casino:{game}"), ("🎰 Все игры", "casino")])
+    result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}\n{outcome}"
+    rows=[("🔁 Ещё раунд",f"casino:{game}"),("🎰 Все игры","casino")]
+    await message.answer(result_text,reply_markup=kb(rows,back=True))
 
 @dp.callback_query(F.data == "robbery")
 async def robbery(c):

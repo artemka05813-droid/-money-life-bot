@@ -1921,18 +1921,49 @@ async def duel_challenge(c):
     if not challenger or not defender:
         await c.answer("Игрок ещё не зарегистрирован. Нажмите /start.", show_alert=True)
         return
-    if challenger["energy"] < 10 or defender["energy"] < 10:
-        await c.answer("Для дуэли обоим нужно минимум 10 энергии.", show_alert=True)
-        return
     now = datetime.now()
+    today = now.date().isoformat()
     cutoff = (now - timedelta(minutes=10)).isoformat()
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
         await con.execute("UPDATE duel_requests SET status='expired' WHERE status='pending' AND created_at<?", (cutoff,))
-        active = await (await con.execute("SELECT id FROM duel_requests WHERE status='pending' AND chat_id=? AND challenger_id=? AND defender_id=?", (c.message.chat.id, uid, opponent))).fetchone()
+        members = (await (await con.execute(
+            "SELECT COUNT(*) FROM group_members WHERE chat_id=? AND user_id IN (?,?)",
+            (c.message.chat.id, uid, opponent)
+        )).fetchone())[0]
+        if members != 2:
+            await con.rollback()
+            await c.answer("Оба игрока должны вступить в игру этого чата через /join.", show_alert=True)
+            return
+        current = await (await con.execute(
+            "SELECT user_id,energy FROM players WHERE user_id IN (?,?)", (uid, opponent)
+        )).fetchall()
+        energy = {row[0]: row[1] for row in current}
+        if len(energy) != 2 or energy[uid] < 10 or energy[opponent] < 10:
+            await con.rollback()
+            await c.answer("Для дуэли обоим нужно минимум 10 энергии.", show_alert=True)
+            return
+        for player_id in (uid, opponent):
+            played = (await (await con.execute(
+                "SELECT COUNT(*) FROM battles WHERE date(created_at)=? AND (attacker_id=? OR defender_id=?)",
+                (today, player_id, player_id)
+            )).fetchone())[0]
+            if played >= 3:
+                await con.rollback()
+                await c.answer("Один игрок может провести не больше 3 дуэлей в день.", show_alert=True)
+                return
+        active = await (await con.execute(
+            "SELECT id FROM duel_requests WHERE status='pending' AND chat_id=? AND challenger_id=? AND defender_id=?",
+            (c.message.chat.id, uid, opponent)
+        )).fetchone()
         if active:
+            await con.rollback()
             await c.answer("Ты уже отправил этому игроку вызов.", show_alert=True)
             return
-        cur = await con.execute("INSERT INTO duel_requests(chat_id,challenger_id,defender_id,status,created_at) VALUES(?,?,?,'pending',?)", (c.message.chat.id, uid, opponent, now.isoformat()))
+        cur = await con.execute(
+            "INSERT INTO duel_requests(chat_id,challenger_id,defender_id,status,created_at) VALUES(?,?,?,'pending',?)",
+            (c.message.chat.id, uid, opponent, now.isoformat())
+        )
         duel_id = cur.lastrowid
         await con.commit()
     buttons = InlineKeyboardBuilder()
@@ -1944,7 +1975,6 @@ async def duel_challenge(c):
         reply_markup=buttons.as_markup())
     await c.answer("Вызов отправлен!")
 
-
 @dp.callback_query(F.data.startswith("duel:decline:"))
 async def duel_decline(c):
     try:
@@ -1953,21 +1983,31 @@ async def duel_decline(c):
         await c.answer("Вызов не найден.", show_alert=True)
         return
     async with aiosqlite.connect(db.path) as con:
-        row = await (await con.execute("SELECT defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+        await con.execute("BEGIN IMMEDIATE")
+        row = await (await con.execute(
+            "SELECT defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,)
+        )).fetchone()
         if not row or row[0] != c.from_user.id or row[1] != "pending":
+            await con.rollback()
             await c.answer("Вызов закрыт или адресован не тебе.", show_alert=True)
             return
         if datetime.now() - datetime.fromisoformat(row[2]) > timedelta(minutes=10):
-            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=?", (duel_id,))
+            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=? AND status='pending'", (duel_id,))
             await con.commit()
             await c.message.edit_text("⌛ Время вызова истекло.")
             await c.answer()
             return
-        await con.execute("UPDATE duel_requests SET status='declined',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
+        changed = await con.execute(
+            "UPDATE duel_requests SET status='declined',resolved_at=? WHERE id=? AND defender_id=? AND status='pending'",
+            (datetime.now().isoformat(), duel_id, c.from_user.id)
+        )
+        if changed.rowcount != 1:
+            await con.rollback()
+            await c.answer("Вызов уже обработан.", show_alert=True)
+            return
         await con.commit()
     await c.message.edit_text("❌ <b>Вызов отклонён.</b>")
     await c.answer("Вызов отклонён.")
-
 
 @dp.callback_query(F.data.startswith("duel:accept:"))
 async def duel_accept(c):
@@ -1978,25 +2018,31 @@ async def duel_accept(c):
         return
     request = None
     async with aiosqlite.connect(db.path) as con:
-        request = await (await con.execute("SELECT challenger_id,defender_id FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+        request = await (await con.execute(
+            "SELECT challenger_id,defender_id FROM duel_requests WHERE id=?", (duel_id,)
+        )).fetchone()
     if request:
         await db.get_player(request[0])
         await db.get_player(request[1])
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
-        row = await (await con.execute("SELECT challenger_id,defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+        row = await (await con.execute(
+            "SELECT challenger_id,defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,)
+        )).fetchone()
         if not row or row[1] != c.from_user.id or row[2] != "pending":
             await con.rollback()
             await c.answer("Вызов закрыт или адресован не тебе.", show_alert=True)
             return
         attacker, defender, _, created = row
         if datetime.now() - datetime.fromisoformat(created) > timedelta(minutes=10):
-            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=?", (duel_id,))
+            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=? AND status='pending'", (duel_id,))
             await con.commit()
             await c.message.edit_text("⌛ Время вызова истекло.")
             await c.answer()
             return
-        players = await (await con.execute("SELECT user_id,name,energy,strength,defense FROM players WHERE user_id IN (?,?)", (attacker, defender))).fetchall()
+        players = await (await con.execute(
+            "SELECT user_id,name,energy,strength,defense FROM players WHERE user_id IN (?,?)", (attacker, defender)
+        )).fetchall()
         data = {p[0]: p for p in players}
         if attacker not in data or defender not in data or data[attacker][2] < 10 or data[defender][2] < 10:
             await con.execute("UPDATE duel_requests SET status='cancelled',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
@@ -2004,21 +2050,43 @@ async def duel_accept(c):
             await c.message.edit_text("⚡ Дуэль отменена: одному из игроков не хватает энергии.")
             await c.answer()
             return
+        today = date.today().isoformat()
+        for player_id in (attacker, defender):
+            played = (await (await con.execute(
+                "SELECT COUNT(*) FROM battles WHERE date(created_at)=? AND (attacker_id=? OR defender_id=?)",
+                (today, player_id, player_id)
+            )).fetchone())[0]
+            if played >= 3:
+                await con.execute(
+                    "UPDATE duel_requests SET status='cancelled',resolved_at=? WHERE id=?",
+                    (datetime.now().isoformat(), duel_id)
+                )
+                await con.commit()
+                await c.message.edit_text("⚔️ Лимит дуэлей на сегодня достигнут одним из игроков.")
+                await c.answer()
+                return
         p1, p2 = data[attacker], data[defender]
         power1 = p1[3] + p1[4] + random.randint(1, 30)
         power2 = p2[3] + p2[4] + random.randint(1, 30)
         winner = attacker if power1 >= power2 else defender
         loser = defender if winner == attacker else attacker
-        await con.execute("UPDATE players SET energy=energy-10 WHERE user_id IN (?,?)", (attacker, defender))
+        await con.execute("UPDATE players SET energy=energy-10 WHERE user_id IN (?,?) AND energy>=10", (attacker, defender))
         await con.execute("UPDATE players SET cash=cash+8000,reputation=reputation+3 WHERE user_id=?", (winner,))
         await con.execute("UPDATE players SET cash=cash+1000 WHERE user_id=?", (loser,))
-        await con.execute("INSERT INTO battles(attacker_id,defender_id,winner_id,reward,created_at) VALUES(?,?,?,?,?)", (attacker, defender, winner, 8000, datetime.now().isoformat()))
-        await con.execute("UPDATE duel_requests SET status='accepted',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
+        await con.execute(
+            "INSERT INTO battles(attacker_id,defender_id,winner_id,reward,created_at) VALUES(?,?,?,?,?)",
+            (attacker, defender, winner, 8000, datetime.now().isoformat())
+        )
+        await con.execute(
+            "UPDATE duel_requests SET status='accepted',resolved_at=? WHERE id=? AND status='pending'",
+            (datetime.now().isoformat(), duel_id)
+        )
         await con.commit()
     winner_name, loser_name = escape(data[winner][1]), escape(data[loser][1])
     result = f"🏆 <b>ДУЭЛЬ ОКОНЧЕНА!</b>\n\n⚔️ {escape(p1[1])} против {escape(p2[1])}\n💥 Сила: {power1} : {power2}\n\n👑 Победитель: <b>{winner_name}</b> · +8 000 ₽\n🥈 Второй игрок: {loser_name} · +1 000 ₽\n⚡ Оба потратили 10 энергии."
     await c.message.edit_text(result)
     await c.answer("Дуэль завершена!")
+
 @dp.callback_query(F.data == "races")
 async def races(c):
     async with aiosqlite.connect(db.path) as con:
@@ -2222,34 +2290,51 @@ async def group_duel(m: Message):
         return
     await db.get_player(uid)
     await db.get_player(opponent)
+    today = date.today().isoformat()
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
         members = await (await con.execute(
             "SELECT user_id FROM group_members WHERE chat_id=? AND user_id IN (?,?)",
             (m.chat.id, uid, opponent)
         )).fetchall()
         if len(members) != 2:
+            await con.rollback()
             await m.answer("Оба игрока должны вступить в игру командой /join.")
             return
         players = await (await con.execute(
-            "SELECT user_id, name, energy, strength, defense FROM players WHERE user_id IN (?,?)",
+            "SELECT user_id,name,energy,strength,defense FROM players WHERE user_id IN (?,?)",
             (uid, opponent)
         )).fetchall()
         if len(players) != 2:
+            await con.rollback()
             await m.answer("Оба игрока должны сначала написать /join.")
             return
         mine = next(p for p in players if p[0] == uid)
         theirs = next(p for p in players if p[0] == opponent)
         if mine[2] < 15 or theirs[2] < 5:
+            await con.rollback()
             await m.answer("Недостаточно энергии: атакующему нужно 15, сопернику — 5.")
             return
+        for player_id in (uid, opponent):
+            played = (await (await con.execute(
+                "SELECT COUNT(*) FROM battles WHERE date(created_at)=? AND (attacker_id=? OR defender_id=?)",
+                (today, player_id, player_id)
+            )).fetchone())[0]
+            if played >= 3:
+                await con.rollback()
+                await m.answer("Один игрок может провести не больше 3 дуэлей в день.")
+                return
         my_power = mine[3] + mine[4] + random.randint(1, 30)
         their_power = theirs[3] + theirs[4] + random.randint(1, 30)
         winner = uid if my_power >= their_power else opponent
         loser = opponent if winner == uid else uid
         reward = 5000
-        await con.execute("BEGIN IMMEDIATE")
-        await con.execute("UPDATE players SET energy=energy-15 WHERE user_id=?", (uid,))
-        await con.execute("UPDATE players SET energy=energy-5 WHERE user_id=?", (opponent,))
+        debit1 = await con.execute("UPDATE players SET energy=energy-15 WHERE user_id=? AND energy>=15", (uid,))
+        debit2 = await con.execute("UPDATE players SET energy=energy-5 WHERE user_id=? AND energy>=5", (opponent,))
+        if debit1.rowcount != 1 or debit2.rowcount != 1:
+            await con.rollback()
+            await m.answer("Энергии уже не хватает. Обнови профиль и попробуй позже.")
+            return
         await con.execute("UPDATE players SET cash=cash+?,reputation=reputation+2 WHERE user_id=?", (reward, winner))
         await con.execute("UPDATE players SET reputation=MAX(0,reputation-1) WHERE user_id=?", (loser,))
         await con.execute(
@@ -2265,7 +2350,6 @@ async def group_duel(m: Message):
         f"💰 Награда победителю: {money(reward)}\n"
         "⭐ Победитель получил +25 XP. Энергия участников потрачена."
     )
-
 
 @dp.message(F.text.startswith("/pay"))
 async def pay(m):

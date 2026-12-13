@@ -55,7 +55,7 @@ CARS = [
     ("octavia", "🚘 Skoda Octavia RS", 1_100_000, 4_000),
     ("camry", "🚘 Toyota Camry", 1_800_000, 6_000),
     ("audi", "🏎 Audi RS5", 3_800_000, 11_000),
-    ("bmw", "🏎 BMW M3 Competition", 5_500_000, 16_000),
+    ("bmw", "🏎 BMW M5 Competition", 5_500_000, 16_000),
     ("mercedes", "⭐ Mercedes-AMG GT", 9_000_000, 26_000),
     ("porsche", "🏎 Porsche 911 Turbo S", 18_000_000, 48_000),
     ("range", "🚙 Range Rover SV", 27_000_000, 70_000),
@@ -181,28 +181,28 @@ SHOP_ITEMS = [
     ("golden_key", "🗝️ Золотой ключ от клуба", 5_000_000),
 ]
 JOBS = [
-    ("courier", "🚴 Курьер", 350, 650, 5, 1), ("cleaner", "🧹 Уборщик", 450, 750, 5, 1),
-    ("cashier", "🛒 Кассир", 550, 900, 6, 2), ("driver", "🚕 Таксист", 700, 1200, 7, 3),
-    ("cook", "👨‍🍳 Повар", 850, 1450, 8, 4), ("mechanic", "🔧 Автомеханик", 1100, 1900, 9, 6),
-    ("designer", "🎨 Дизайнер", 1500, 2400, 10, 8), ("developer", "💻 Разработчик", 2000, 3500, 12, 10),
-    ("manager", "📊 Менеджер", 2500, 4200, 13, 12), ("doctor", "🩺 Врач", 3000, 5000, 15, 15),
-    ("pilot", "✈️ Пилот", 4500, 7000, 18, 20), ("director", "👔 Директор", 6000, 10000, 20, 25),
-    ("investor", "📈 Инвест-аналитик", 8000, 14000, 22, 30), ("architect", "🏗 Архитектор", 10000, 18000, 24, 35),
-    ("ceo", "💼 Генеральный директор", 18000, 30000, 28, 45), ("astronaut", "🚀 Космический инженер", 30000, 50000, 30, 60),
-    ("kennel", "🐾 Работник питомника", 650, 1100, 7, 2),
-    ("florist", "💐 Флорист", 900, 1500, 8, 4),
-    ("farmer", "🚜 Фермер", 1200, 2100, 9, 6),
-    ("vet", "🩺 Ветеринар", 1800, 3000, 10, 8),
-    ("teacher", "📚 Учитель", 1800, 3000, 10, 9),
-    ("photographer", "📸 Фотограф", 2400, 4200, 12, 11),
-    ("paramedic", "🚑 Фельдшер", 2800, 4500, 14, 12),
-    ("streamer", "🎥 Стример", 3000, 9000, 12, 14),
-    ("firefighter", "🚒 Пожарный", 3500, 5500, 16, 15),
-    ("police", "👮 Полицейский", 4200, 6800, 18, 18),
-    ("lawyer", "⚖️ Адвокат", 6000, 9500, 20, 22),
-    ("cybersecurity", "🛡 Специалист по кибербезопасности", 10000, 17000, 22, 28),
-    ("captain", "🚢 Капитан лайнера", 15000, 24000, 26, 32),
-    ("producer", "🎮 Продюсер игр", 20000, 32000, 28, 38),
+    ("courier", "🚴 Курьер", 700, 1300, 5, 1), ("cleaner", "🧹 Уборщик", 900, 1500, 5, 1),
+    ("cashier", "🛒 Кассир", 1100, 1800, 6, 2), ("driver", "🚕 Таксист", 1400, 2400, 7, 3),
+    ("cook", "👨‍🍳 Повар", 1700, 2900, 8, 4), ("mechanic", "🔧 Автомеханик", 2200, 3800, 9, 6),
+    ("designer", "🎨 Дизайнер", 3000, 4800, 10, 8), ("developer", "💻 Разработчик", 4000, 7000, 12, 10),
+    ("manager", "📊 Менеджер", 5000, 8400, 13, 12), ("doctor", "🩺 Врач", 6000, 10000, 15, 15),
+    ("pilot", "✈️ Пилот", 9000, 14000, 18, 20), ("director", "👔 Директор", 12000, 20000, 20, 25),
+    ("investor", "📈 Инвест-аналитик", 16000, 28000, 22, 30), ("architect", "🏗 Архитектор", 20000, 36000, 24, 35),
+    ("ceo", "💼 Генеральный директор", 36000, 60000, 28, 45), ("astronaut", "🚀 Космический инженер", 60000, 100000, 30, 60),
+    ("kennel", "🐾 Работник питомника", 1300, 2200, 7, 2),
+    ("florist", "💐 Флорист", 1800, 3000, 8, 4),
+    ("farmer", "🚜 Фермер", 2400, 4200, 9, 6),
+    ("vet", "🩺 Ветеринар", 3600, 6000, 10, 8),
+    ("teacher", "📚 Учитель", 3600, 6000, 10, 9),
+    ("photographer", "📸 Фотограф", 4800, 8400, 12, 11),
+    ("paramedic", "🚑 Фельдшер", 5600, 9000, 14, 12),
+    ("streamer", "🎥 Стример", 6000, 18000, 12, 14),
+    ("firefighter", "🚒 Пожарный", 7000, 11000, 16, 15),
+    ("police", "👮 Полицейский", 8400, 13600, 18, 18),
+    ("lawyer", "⚖️ Адвокат", 12000, 19000, 20, 22),
+    ("cybersecurity", "🛡 Специалист по кибербезопасности", 20000, 34000, 22, 28),
+    ("captain", "🚢 Капитан лайнера", 30000, 48000, 26, 32),
+    ("producer", "🎮 Продюсер игр", 40000, 64000, 28, 38),
 ]
 
 class RenameState(StatesGroup):
@@ -216,7 +216,7 @@ class CasinoBetState(StatesGroup):
 
 
 JOB_PHOTOS = {
-    "courier":"https://images.unsplash.com/photo-1558618666-fcd25c85cd64?w=1000",
+    "courier":"https://rotterdamstyle.com/images/2023/04/25/Flash-delivery-services-in-Rotterdam.jpg",
     "cleaner":"https://images.unsplash.com/photo-1581578731548-c64695cc6952?w=1000",
     "cashier":"https://images.unsplash.com/photo-1556740758-90de374c12ad?w=1000",
     "driver":"https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?w=1000",
@@ -248,6 +248,31 @@ JOB_PHOTOS = {
     "producer":"https://images.unsplash.com/photo-1550745165-9bc0b252726f?w=1000",
 }
 CAR_PHOTOS = {
+    "granta": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
+    "vesta": "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=1000",
+    "kia": "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?w=1000",
+    "octavia": "https://images.unsplash.com/photo-1542362567-b07e54358753?w=1000",
+    "camry": "https://images.unsplash.com/photo-1621007947382-bb3c3994e3fb?w=1000",
+    "audi": "https://images.unsplash.com/photo-1606664515524-ed2f786a0bd6?w=1000",
+    "bmw": "https://www.pelraslegend.fr/media/data/paragraphes/images/image-945.jpg",
+    "mercedes": "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=1000",
+    "porsche": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "range": "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=1000",
+    "urus": "https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=1000",
+    "ferrari": "https://images.unsplash.com/photo-1592198084033-aades902d1a2?w=1000",
+    "lambo": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
+    "mclaren": "https://images.unsplash.com/photo-1621135802920-133df287f89c?w=1000",
+    "bugatti": "https://images.unsplash.com/photo-1614200187524-dc4b892acf16?w=1000",
+    "rolls": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
+    "koenig": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
+    "supra": "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=1000",
+    "g63": "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=1000",
+    "huracan": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
+    "sf90": "https://images.unsplash.com/photo-1592198084033-aades902d1a2?w=1000",
+    "rimac": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "bentley": "https://images.unsplash.com/photo-1563720223185-11003d516935?w=1000",
+    "defender": "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=1000",
+    "tesla": "https://images.unsplash.com/photo-1560958089-b8a1929d7c44?w=1000",
     "cullinan": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
     "maybach": "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=1000",
     "aventador_sv": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
@@ -273,6 +298,22 @@ CAR_PHOTOS = {
     "zenvo": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
 }
 PROPERTY_PHOTOS = {
+    "room": "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1000",
+    "studio": "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1000",
+    "flat": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1000",
+    "family": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
+    "townhouse": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
+    "penthouse": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
+    "cottage": "https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?w=1000",
+    "house": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
+    "mansion": "https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1000",
+    "villa": "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?w=1000",
+    "island": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
+    "loft": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1000",
+    "duplex": "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1000",
+    "chalet": "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1000",
+    "palace": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
+    "skyscraper": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000",
     "studio_lux": "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1000",
     "loft_premium": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1000",
     "flat_lux": "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1000",
@@ -1354,12 +1395,12 @@ async def auctions(c):
     if not rows:
         await show(c, "🔨 <b>АВТОАУКЦИОН</b>\nАктивных торгов нет. Выставь машину из гаража!", [("🚗 Гараж","garage")])
         return
-    lines = ["🔨 <b>АВТОАУКЦИОН · 24 ЧАСА</b>"]
+    lines = ["🔨 <b>АВТОАУКЦИОН · 90 МИНУТ</b>"]
     buttons = []
     for aid, name, start, bid, seller, bidder, ends, seller_name in rows:
         current = bid or start
-        hours = max(0, int((datetime.fromisoformat(ends)-datetime.now()).total_seconds() // 3600))
-        lines.append(f"🚘 {escape(name)} · {money(current)}\nПродавец: {escape(seller_name)} · Осталось ~{hours} ч.")
+        remaining_minutes = max(0, int((datetime.fromisoformat(ends)-datetime.now()).total_seconds() // 60))
+        lines.append(f"🚘 {escape(name)} · {money(current)}\nПродавец: {escape(seller_name)} · Осталось ~{remaining_minutes} мин.")
         if seller != c.from_user.id:
             next_bid = start if not bid else max(start, bid + max(1000, bid * 5 // 100))
             buttons.append((f"Ставка +5% · {money(next_bid)}", f"bid:{aid}"))
@@ -1392,13 +1433,13 @@ async def auction_list(c):
             await c.answer("Сначала сними машину с другого объявления.", show_alert=True)
             return
         start_price = max(1000, car[1] * percent // 100)
-        ends = (datetime.now() + timedelta(hours=24)).isoformat()
+        ends = (datetime.now() + timedelta(minutes=90)).isoformat()
         await con.execute(
             "INSERT INTO car_auctions(seller_id,car_id,start_price,ends_at) VALUES(?,?,?,?)",
             (c.from_user.id,car_id,start_price,ends)
         )
         await con.commit()
-    await show(c, f"🔨 <b>АУКЦИОН СОЗДАН!</b>\n{escape(car[0])}\nСтартовая цена: {money(start_price)}\nТорги идут 24 часа.", [("🔨 Аукцион","auctions"),("🚗 Гараж","garage")])
+    await show(c, f"🔨 <b>АУКЦИОН СОЗДАН!</b>\n{escape(car[0])}\nСтартовая цена: {money(start_price)}\nТорги идут 90 минут.", [("🔨 Аукцион","auctions"),("🚗 Гараж","garage")])
 
 @dp.callback_query(F.data.startswith("bid:"))
 async def auction_bid(c):

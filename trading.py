@@ -1,8 +1,12 @@
+import asyncio
 from datetime import datetime, timedelta
 from html import escape
 
 import aiosqlite
 from aiogram import F
+
+
+_TRADING_BACKGROUND_TASKS = set()
 
 
 async def register_trading(dp, db, money, show, cars, businesses, properties, shop_items):
@@ -380,7 +384,7 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
             emoji = labels.get(kind, ("","📦"))[1]
             lines.append(f"{emoji} <b>{escape(title)}</b>\nТекущая цена: {money(current)} · Осталось ~{remaining} ч.\nПродавец: {escape(seller_name)}")
             if seller != c.from_user.id:
-                next_bid = max(start, current + max(1000,current*5//100))
+                next_bid = start if not bid else max(start, bid + max(1000,bid*5//100))
                 buttons.append((f"Ставка · {money(next_bid)}", f"trade_bid:{aid}"))
         await show(c, "\n\n".join(lines), buttons + [("🔄 Обновить","trade_auctions"),("🏛 Торговая площадка","trade_home")])
 
@@ -427,3 +431,16 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
         await trade_home(c)
 
     await init_tables()
+
+    async def settlement_worker():
+        """Закрывает завершившиеся торги автоматически, не ожидая открытия меню."""
+        while True:
+            try:
+                await settle_expired()
+            except Exception as exc:
+                print(f"Ошибка завершения торговой площадки: {exc}")
+            await asyncio.sleep(60)
+
+    task = asyncio.create_task(settlement_worker())
+    _TRADING_BACKGROUND_TASKS.add(task)
+    task.add_done_callback(_TRADING_BACKGROUND_TASKS.discard)

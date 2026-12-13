@@ -25,27 +25,49 @@ dp = Dispatcher(storage=MemoryStorage())
 # Цены намеренно увеличены: прогресс в игре рассчитан на долгую экономику.
 CARS = [
     ("granta", "🚗 Lada Granta", 180_000, 900),
-    ("solaris", "🚙 Hyundai Solaris", 420_000, 1_800),
-    ("camry", "🚘 Toyota Camry", 1_400_000, 5_000),
-    ("bmw", "🏎 BMW M3", 4_500_000, 12_000),
-    ("porsche", "🏎 Porsche 911", 12_000_000, 30_000),
-    ("urus", "🚙 Lamborghini Urus", 28_000_000, 65_000),
-    ("lambo", "🏁 Lamborghini Aventador", 65_000_000, 150_000),
-    ("bugatti", "💎 Bugatti Chiron", 180_000_000, 400_000),
+    ("vesta", "🚗 Lada Vesta Sport", 350_000, 1_400),
+    ("kia", "🚙 Kia K5", 850_000, 3_000),
+    ("octavia", "🚘 Skoda Octavia RS", 1_100_000, 4_000),
+    ("camry", "🚘 Toyota Camry", 1_800_000, 6_000),
+    ("audi", "🏎 Audi RS5", 3_800_000, 11_000),
+    ("bmw", "🏎 BMW M3 Competition", 5_500_000, 16_000),
+    ("mercedes", "⭐ Mercedes-AMG GT", 9_000_000, 26_000),
+    ("porsche", "🏎 Porsche 911 Turbo S", 18_000_000, 48_000),
+    ("range", "🚙 Range Rover SV", 27_000_000, 70_000),
+    ("urus", "🚙 Lamborghini Urus", 38_000_000, 95_000),
+    ("ferrari", "🐎 Ferrari 296 GTB", 55_000_000, 135_000),
+    ("lambo", "🏁 Lamborghini Aventador", 85_000_000, 190_000),
+    ("mclaren", "🏎 McLaren 765LT", 125_000_000, 270_000),
+    ("bugatti", "💎 Bugatti Chiron", 220_000_000, 450_000),
+    ("rolls", "👑 Rolls-Royce Phantom", 280_000_000, 520_000),
+    ("koenig", "💠 Koenigsegg Jesko", 420_000_000, 800_000),
 ]
 BUSINESSES = [
     ("shop", "🛒 Продуктовый магазин", 25_000, 1_000),
-    ("cafe", "☕ Кофейня", 90_000, 4_500),
-    ("gas", "⛽ Заправка", 350_000, 18_000),
-    ("hotel", "🏨 Отель", 2_500_000, 120_000),
-    ("factory", "🏭 Завод", 15_000_000, 750_000),
+    ("food", "🍔 Фастфуд", 65_000, 3_000),
+    ("cafe", "☕ Кофейня", 120_000, 5_500),
+    ("barber", "💈 Барбершоп", 240_000, 11_000),
+    ("gas", "⛽ Заправка", 550_000, 24_000),
+    ("carwash", "🚿 Автомойка", 900_000, 42_000),
+    ("gym", "🏋️ Фитнес-клуб", 1_800_000, 85_000),
+    ("hotel", "🏨 Отель", 4_500_000, 210_000),
+    ("restaurant", "🍽 Ресторан", 8_000_000, 390_000),
+    ("factory", "🏭 Завод", 22_000_000, 1_050_000),
+    ("mall", "🏬 Торговый центр", 85_000_000, 4_200_000),
+    ("bank", "🏦 Частный банк", 250_000_000, 12_000_000),
 ]
 PROPERTIES = [
-    ("room", "🛏 Комната", 120_000, 1_200),
-    ("flat", "🏢 Квартира", 650_000, 7_000),
-    ("penthouse", "🌇 Пентхаус", 5_000_000, 65_000),
-    ("house", "🏡 Особняк", 25_000_000, 300_000),
-    ("villa", "🏰 Вилла", 100_000_000, 1_400_000),
+    ("room", "🛏 Комната в общежитии", 120_000, 1_200),
+    ("studio", "🏙 Студия", 350_000, 3_500),
+    ("flat", "🏢 Однокомнатная квартира", 850_000, 8_000),
+    ("family", "🏢 Семейная квартира", 2_200_000, 22_000),
+    ("townhouse", "🏘 Таунхаус", 6_500_000, 70_000),
+    ("penthouse", "🌇 Пентхаус", 12_000_000, 135_000),
+    ("cottage", "🏡 Загородный коттедж", 22_000_000, 260_000),
+    ("house", "🏡 Особняк", 38_000_000, 420_000),
+    ("mansion", "🏰 Элитный особняк", 75_000_000, 900_000),
+    ("villa", "🌴 Вилла у моря", 140_000_000, 1_650_000),
+    ("island", "🏝 Частный остров с резиденцией", 500_000_000, 6_500_000),
 ]
 SHOP_ITEMS = [
     ("phone", "📱 Смартфон", 25_000),
@@ -54,7 +76,20 @@ SHOP_ITEMS = [
     ("chain", "💎 Золотая цепь", 300_000),
     ("suit", "🤵 Дорогой костюм", 500_000),
 ]
-JOBS = [("Курьер", 250, 500), ("Таксист", 400, 800), ("Программист", 700, 1_300)]
+JOBS = [
+    ("courier", "🚴 Курьер", 350, 650, 5),
+    ("cleaner", "🧹 Уборщик", 450, 750, 5),
+    ("cashier", "🛒 Кассир", 550, 900, 6),
+    ("driver", "🚕 Таксист", 700, 1_200, 7),
+    ("cook", "👨‍🍳 Повар", 850, 1_450, 8),
+    ("mechanic", "🔧 Автомеханик", 1_100, 1_900, 9),
+    ("designer", "🎨 Дизайнер", 1_500, 2_400, 10),
+    ("developer", "💻 Разработчик", 2_000, 3_500, 12),
+    ("manager", "📊 Менеджер", 2_500, 4_200, 13),
+    ("doctor", "🩺 Врач", 3_000, 5_000, 15),
+    ("pilot", "✈️ Пилот", 4_500, 7_000, 18),
+    ("director", "👔 Директор", 6_000, 10_000, 20),
+]
 
 class RenameState(StatesGroup):
     waiting = State()
@@ -94,6 +129,12 @@ async def init_extra():
         CREATE TABLE IF NOT EXISTS player_settings(
           user_id INTEGER PRIMARY KEY, notifications INTEGER NOT NULL DEFAULT 1,
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS player_jobs(
+          user_id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, last_shift REAL NOT NULL DEFAULT 0,
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS game_daily(
+          user_id INTEGER NOT NULL, game_id TEXT NOT NULL, played_on TEXT NOT NULL,
+          PRIMARY KEY(user_id, game_id, played_on));
         CREATE TABLE IF NOT EXISTS race_results(
           id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
           result TEXT NOT NULL, reward INTEGER NOT NULL, created_at TEXT NOT NULL);
@@ -164,22 +205,61 @@ async def profile(c: CallbackQuery):
 
 @dp.callback_query(F.data == "work")
 async def work(c: CallbackQuery):
-    uid, now = c.from_user.id, time.time()
     async with aiosqlite.connect(db.path) as con:
-        cur = await con.execute("SELECT last_work, energy FROM players WHERE user_id=?", (uid,))
-        row = await cur.fetchone()
-        if not row:
-            await c.answer("Сначала нажми /start", show_alert=True); return
-        remaining = int(WORK_COOLDOWN - (now - (row[0] or 0)))
-        if remaining > 0:
-            await c.answer(f"⏳ Следующая смена через {remaining} сек.", show_alert=True); return
-        if row[1] < 10:
-            await c.answer("Недостаточно энергии. Восстанови её в настройках.", show_alert=True); return
-        reward = random.randint(MIN_WORK_REWARD, MAX_WORK_REWARD)
-        await con.execute("UPDATE players SET cash=cash+?, last_work=?, energy=energy-10 WHERE user_id=?", (reward, now, uid))
+        cur = await con.execute("SELECT job_id FROM player_jobs WHERE user_id=?", (c.from_user.id,))
+        selected = await cur.fetchone()
+    rows = [(f"{label} · {money(low)}–{money(high)} за смену", f"job:{jid}")
+            for jid,label,low,high,xp in JOBS]
+    rows.insert(0, ("🧑‍💼 Моя текущая профессия", "job:current"))
+    await show(c, "💼 <b>ЦЕНТР КАРЬЕРЫ</b>\nВыбери профессию. Чем выше квалификация, тем больше зарплата.\n"
+               + (f"\nТекущая работа: {selected[0]}" if selected else "\nТы пока без профессии."), rows)
+
+@dp.callback_query(F.data == "job:current")
+async def job_current(c):
+    async with aiosqlite.connect(db.path) as con:
+        row=await (await con.execute("SELECT job_id,last_shift FROM player_jobs WHERE user_id=?",(c.from_user.id,))).fetchone()
+    if not row:
+        await c.answer("Сначала выбери профессию.",show_alert=True); return
+    job=next((x for x in JOBS if x[0]==row[0]),None)
+    await show(c, f"💼 Твоя профессия: {job[1]}\nЗарплата: {money(job[2])}–{money(job[3])}\n\nНажми «Выйти на смену», чтобы заработать.",
+               [("🕒 Выйти на смену","job:shift"),("🔄 Сменить профессию","work")])
+
+@dp.callback_query(F.data.startswith("job:"))
+async def job_action(c):
+    action=c.data.split(":")[1]
+    if action in ("current","shift"): return
+    job=next((x for x in JOBS if x[0]==action),None)
+    if not job: await c.answer("Профессия не найдена",show_alert=True); return
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("INSERT INTO player_jobs(user_id,job_id,last_shift) VALUES(?,?,0) "
+                          "ON CONFLICT(user_id) DO UPDATE SET job_id=excluded.job_id",(c.from_user.id,action))
         await con.commit()
-    await add_xp(uid, 15)
-    await show(c, f"💼 <b>СМЕНА ЗАВЕРШЕНА</b>\nЗаработок: +{money(reward)}\nОпыт: +15 XP\nЭнергия: −10")
+    await show(c,f"✅ Ты устроился на работу: {job[1]}\nЗарплата за смену: {money(job[2])}–{money(job[3])}",
+               [("🕒 Выйти на смену","job:shift"),("🔄 Сменить профессию","work")])
+
+@dp.callback_query(F.data == "job:shift")
+async def job_shift(c):
+    uid,now=c.from_user.id,time.time()
+    async with aiosqlite.connect(db.path) as con:
+        row=await (await con.execute("SELECT job_id,last_shift FROM player_jobs WHERE user_id=?",(uid,))).fetchone()
+        player=await (await con.execute("SELECT energy FROM players WHERE user_id=?",(uid,))).fetchone()
+        if not row:
+            await c.answer("Сначала выбери профессию.",show_alert=True); return
+        job=next(x for x in JOBS if x[0]==row[0])
+        cooldown=WORK_COOLDOWN*2
+        remaining=int(cooldown-(now-row[1]))
+        if remaining>0:
+            await c.answer(f"⏳ Следующая смена через {remaining} сек.",show_alert=True); return
+        if player[0]<job[4]:
+            await c.answer(f"Нужно {job[4]} энергии. Восстанови её в настройках.",show_alert=True); return
+        reward=random.randint(job[2],job[3])
+        await con.execute("UPDATE players SET cash=cash+?,energy=energy-?,last_work=? WHERE user_id=?",
+                          (reward,job[4],now,uid))
+        await con.execute("UPDATE player_jobs SET last_shift=? WHERE user_id=?",(now,uid))
+        await con.commit()
+    await add_xp(uid,25)
+    await show(c,f"💰 <b>СМЕНА ЗАВЕРШЕНА</b>\nПрофессия: {job[1]}\nЗарплата: +{money(reward)}\n⭐ Опыт: +25 XP\n⚡ Энергия: −{job[4]}",
+               [("💼 Центр карьеры","work"),("🕹️ Мини-игры","games")])
 
 @dp.callback_query(F.data == "daily")
 async def daily(c: CallbackQuery):
@@ -417,6 +497,58 @@ async def quest_claim(c):
         except aiosqlite.IntegrityError:
             await c.answer("Награда уже получена сегодня!",show_alert=True); return
     await show(c,f"🎁 Награда получена: {money(reward)}")
+
+@dp.callback_query(F.data == "games")
+async def games(c):
+    await show(c,"🕹️ <b>ГОРОДСКИЕ МИНИ-ИГРЫ</b>\nИграй, выполняй задания и зарабатывай игровую валюту. Каждая игра доступна раз в день.",
+               [("🎲 Удачный кубик · шанс 1/2","game:dice"),
+                ("🧠 Викторина · ответь правильно","game:quiz"),
+                ("🍀 Ежедневная лотерея","game:lottery")])
+
+@dp.callback_query(F.data.startswith("game:"))
+async def play_game(c):
+    gid=c.data.split(":")[1]; uid=c.from_user.id; today=date.today().isoformat()
+    rewards={"dice":2500,"quiz":4000,"lottery":10000}
+    async with aiosqlite.connect(db.path) as con:
+        used=await (await con.execute("SELECT 1 FROM game_daily WHERE user_id=? AND game_id=? AND played_on=?",
+                                     (uid,gid,today))).fetchone()
+        if used:
+            await c.answer("Эта игра уже сыграна сегодня. Возвращайся завтра!",show_alert=True); return
+        if gid=="quiz":
+            await show(c,"🧠 <b>ВОПРОС ДНЯ</b>\nСколько будет 12 × 8?",
+                       [("86","gameanswer:wrong"),("96","gameanswer:right"),("108","gameanswer:wrong")])
+            return
+        await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",(uid,gid,today))
+        if gid=="dice":
+            won=random.random()<0.5
+            reward=rewards[gid] if won else 0
+            result=("🎉 Кубик на твоей стороне!" if won else "😅 Не повезло. Попробуй завтра.")
+        elif gid=="lottery":
+            won=random.random()<0.12
+            reward=rewards[gid] if won else 0
+            result=("🍀 Джекпот! Ты выиграл лотерею!" if won else "🎟️ Билет не выиграл. Попробуй завтра.")
+        else:
+            await c.answer("Игра не найдена",show_alert=True); return
+        if reward: await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(reward,uid))
+        await con.commit()
+    await show(c,result+(f"\nНаграда: {money(reward)}" if reward else ""),[("🕹️ Другие игры","games")])
+
+@dp.callback_query(F.data.startswith("gameanswer:"))
+async def game_answer(c):
+    uid=c.from_user.id; today=date.today().isoformat()
+    async with aiosqlite.connect(db.path) as con:
+        used=await (await con.execute("SELECT 1 FROM game_daily WHERE user_id='x' AND game_id='quiz' AND played_on=?",(today,))).fetchone()
+        # Claim is unique per player/day; the database key prevents replay.
+        try:
+            await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",(uid,"quiz",today))
+        except aiosqlite.IntegrityError:
+            await c.answer("Викторина уже пройдена сегодня.",show_alert=True); return
+        won=c.data.endswith("right")
+        reward=4000 if won else 0
+        if reward: await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(reward,uid))
+        await con.commit()
+    await show(c,("✅ Верно!" if won else "❌ Неверно. Правильный ответ — 96.")+(f"\nНаграда: {money(reward)}" if reward else ""),
+               [("🕹️ Другие игры","games")])
 
 @dp.callback_query(F.data == "casino")
 async def casino(c):

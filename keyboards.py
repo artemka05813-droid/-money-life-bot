@@ -1,35 +1,36 @@
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
+MENU_CATEGORIES = {
+    "earning": ("💼 Заработок", [("💼 Работа", "work"), ("🕹️ Игры", "games"), ("🎁 Бонус", "daily"), ("📦 Сундук", "chest"), ("🎯 Задания", "quests")]),
+    "assets": ("🏡 Имущество", [("🚘 Автосалон", "cars"), ("🏠 Недвижимость", "realty"), ("🏢 Бизнес", "business"), ("🚗 Гараж", "garage"), ("💼 Активы", "assets")]),
+    "shopping": ("🛍️ Покупки", [("🛍️ Магазин", "shop"), ("🎒 Инвентарь", "inventory")]),
+    "more": ("✨ Ещё", [("🏁 Гонки", "races"), ("⚔️ Арена", "battles"), ("🥷 Криминал", "robbery"), ("🎰 Казино", "casino"), ("👥 Кланы", "clans"), ("🏆 Рейтинг", "top"), ("💸 Переводы", "transfer"), ("⚙️ Настройки", "settings"), ("🏦 Банк", "bank")]),
+}
+
+
 def main_menu():
     kb = InlineKeyboardBuilder()
-    sections = [
+    for label, callback in [
         ("👤 Профиль", "profile"),
-        ("💼 Работа", "work"),
-        ("🕹️ Игры", "games"),
-        ("🎁 Бонус", "daily"),
-        ("📦 Сундук", "chest"),
+        ("💼 Заработок", "menu:earning"),
+        ("🏡 Имущество", "menu:assets"),
+        ("🛍️ Покупки", "menu:shopping"),
         ("🏦 Банк", "bank"),
-        ("🚘 Авто", "cars"),
-        ("🏠 Дома", "realty"),
-        ("🏢 Бизнес", "business"),
-        ("🚗 Гараж", "garage"),
-        ("💼 Активы", "assets"),
-        ("🛍️ Магазин", "shop"),
-        ("🎒 Вещи", "inventory"),
-        ("🏁 Гонки", "races"),
-        ("⚔️ Арена", "battles"),
-        ("🥷 Криминал", "robbery"),
-        ("🎰 Казино", "casino"),
-        ("👥 Кланы", "clans"),
-        ("🎯 Задания", "quests"),
-        ("🏆 Рейтинг", "top"),
-        ("💸 Перевод", "transfer"),
-        ("⚙️ Настройки", "settings"),
-    ]
-    for label, callback in sections:
+        ("✨ Ещё", "menu:more"),
+    ]:
         kb.button(text=label, callback_data=callback)
-    kb.adjust(3, 3, 3, 3, 3, 3, 3, 1)
+    kb.adjust(2, 2, 2)
+    return kb.as_markup()
+
+
+def category_menu(category):
+    kb = InlineKeyboardBuilder()
+    title, items = MENU_CATEGORIES[category]
+    for label, callback in items:
+        kb.button(text=label, callback_data=callback)
+    kb.adjust(2)
+    kb.button(text="⬅️ Главное меню", callback_data="main_menu")
     return kb.as_markup()
 
 

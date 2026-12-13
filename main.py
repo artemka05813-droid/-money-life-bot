@@ -257,6 +257,16 @@ CAR_PHOTOS = {
     "senna": "https://images.unsplash.com/photo-1621135802920-133df287f89c?w=1000",
     "veyron": "https://images.unsplash.com/photo-1614200187524-dc4b892acf16?w=1000",
     "phantom": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
+    "urus_se": "https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=1000",
+    "valkyrie": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "speedtail": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
+    "nevera_r": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "spectre": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
+    "revuelto": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
+    "jesko_abs": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
+    "911_dakar": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "amg_one": "https://images.unsplash.com/photo-161884 નજીક?w=1000",
+    "zenvo": "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000",
 }
 PROPERTY_PHOTOS = {
     "studio_lux": "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1000",
@@ -273,6 +283,14 @@ PROPERTY_PHOTOS = {
     "royal_island": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
     "penthouse_sky": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
     "palace_coast": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
+    "ski_resort": "https://images.unsplash.com/photo-1519681393784-d120267933ba?w=1000",
+    "vineyard": "https://images.unsplash.com/photo-1510812431401-41d2bd2722f3?w=1000",
+    "ranch": "https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1000",
+    "marina": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
+    "desert_palace": "https://images.unsplash.com/photo-1512453979798-5ea266f8880c?w=1000",
+    "forest_estate": "https://images.unsplash.com/photo-1448375240586-882707db888b?w=1000",
+    "city_tower": "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000",
+    "tropical_resort": "https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?w=1000",
 }
 ITEM_PHOTOS = {
     "phone":"https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=1000",
@@ -295,6 +313,16 @@ ITEM_PHOTOS = {
     "guitar":"https://images.unsplash.com/photo-1510915361894-db8b60106cb1?w=1000",
     "medal":"https://images.unsplash.com/photo-1531058020387-3be344556be6?w=1000",
     "crown":"https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=1000",
+    "vip_pass":"https://images.unsplash.com/photo-1511795409834-ef04bbd61622?w=1000",
+    "gaming_chair":"https://images.unsplash.com/photo-1598550476439-6847785fcea6?w=1000",
+    "studio_mic":"https://images.unsplash.com/photo-1590602847861-f357a9332bbc?w=1000",
+    "smart_glasses":"https://images.unsplash.com/photo-1511499767150-a48a237f0083?w=1000",
+    "lux_watch":"https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000",
+    "diamond_earrings":"https://images.unsplash.com/photo-1611652022419-a9419f74343d?w=1000",
+    "trophy":"https://images.unsplash.com/photo-1531058020387-3be344556be6?w=1000",
+    "yacht_model":"https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
+    "art":"https://images.unsplash.com/photo-1579783902614-a3fb3927b6a5?w=1000",
+    "golden_key":"https://images.unsplash.com/photo-1515562141207-7a88fb7ce338?w=1000",
 }
 
 async def send_illustration(message, url, caption):

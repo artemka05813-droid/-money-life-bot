@@ -432,13 +432,20 @@ async def profile(c: CallbackQuery):
         await c.answer("Сначала нажми /start", show_alert=True); return
     await award_daily_income(c.from_user.id)
     p = await db.get_player(c.from_user.id)
-    txt = (f"👤 <b>ПРОФИЛЬ</b>\nИмя: {escape(p['name'])}\nID: <code>{p['user_id']}</code>\n\n"
+    async with aiosqlite.connect(db.path) as con:
+        cars_count=(await (await con.execute("SELECT COUNT(*) FROM cars WHERE user_id=?",(c.from_user.id,))).fetchone())[0]
+        homes_count=(await (await con.execute("SELECT COUNT(*) FROM properties WHERE user_id=?",(c.from_user.id,))).fetchone())[0]
+        businesses_count=(await (await con.execute("SELECT COUNT(*) FROM businesses WHERE user_id=?",(c.from_user.id,))).fetchone())[0]
+        duel_wins=(await (await con.execute("SELECT COUNT(*) FROM battles WHERE winner_id=?",(c.from_user.id,))).fetchone())[0]
+    txt = (f"👤 <b>ПРОФИЛЬ ИГРОКА</b>\nИмя: {escape(p['name'])}\nID: <code>{p['user_id']}</code>\n\n"
            f"💵 Наличные: {money(p['cash'])}\n🏦 Банк: {money(p['bank'])}\n"
            f"⭐ Уровень: {p['level']} ({p['xp']} XP)\n❤️ Здоровье: {p['health']}/100\n"
            f"⚡ Энергия: {p['energy']}/100\n💪 Сила: {p['strength']}\n"
            f"🛡 Защита: {p['defense']}\n🏅 Репутация: {p['reputation']}\n"
-           f"🔥 Серия входов: {p.get('daily_streak', 0)} дн.\n"
-           f"🚨 Розыск: {p['wanted']}")
+           f"🔥 Серия входов: {p.get('daily_streak', 0)} дн.\n\n"
+           f"📊 <b>МОИ ДОСТИЖЕНИЯ</b>\n🚘 Автомобили: {cars_count}\n"
+           f"🏠 Недвижимость: {homes_count}\n🏢 Бизнесы: {businesses_count}\n"
+           f"⚔️ Победы в дуэлях: {duel_wins}\n🚨 Розыск: {p['wanted']}")
     await show(c, txt, [("⚙️ Настройки профиля", "settings")])
 
 async def render_job_page(c: CallbackQuery, page: int = 0):
@@ -807,13 +814,27 @@ async def achievements(c):
         p=await (await con.execute("SELECT cash,bank,level FROM players WHERE user_id=?",(uid,))).fetchone()
         if not p:
             await c.answer("Сначала /start",show_alert=True); return
+        duels_n=(await (await con.execute(
+            "SELECT COUNT(*) FROM battles WHERE attacker_id=? OR defender_id=?", (uid,uid)
+        )).fetchone())[0]
+        duel_wins=(await (await con.execute(
+            "SELECT COUNT(*) FROM battles WHERE winner_id=?", (uid,)
+        )).fetchone())[0]
+        casino_rounds=(await (await con.execute(
+            "SELECT COUNT(*) FROM casino_history WHERE user_id=?", (uid,)
+        )).fetchone())[0]
         goals=[
             ("first_car","🚗 Первый автомобиль",cars_n>=1,5000),
             ("first_home","🏠 Своя крыша",homes_n>=1,7500),
             ("first_business","🏢 Первое дело",biz_n>=1,10000),
             ("level_5","⭐ Пятый уровень",p[2]>=5,15000),
             ("millionaire","💰 Первый миллион",p[0]+p[1]>=1_000_000,25000),
-            ("collector","🚘 Коллекционер · 5 авто",cars_n>=5,50000)]
+            ("collector","🚘 Коллекционер · 5 авто",cars_n>=5,50000),
+            ("business_tycoon","🏢 Бизнесмен · 3 бизнеса",biz_n>=3,75000),
+            ("property_mogul","🏡 Магнат недвижимости · 5 объектов",homes_n>=5,100000),
+            ("first_duel","⚔️ Первый вызов",duels_n>=1,12000),
+            ("duel_champion","🏆 Чемпион арены · 5 побед",duel_wins>=5,100000),
+            ("casino_regular","🎰 Завсегдатай казино · 25 игр",casino_rounds>=25,30000)]
         for aid,title,ready,reward in goals:
             if ready:
                 cur=await con.execute("INSERT OR IGNORE INTO achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,aid,datetime.now().isoformat()))

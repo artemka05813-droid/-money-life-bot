@@ -1106,33 +1106,78 @@ async def notifications(c):
 @dp.callback_query(F.data == "quests")
 async def quests(c):
     uid=c.from_user.id
+    today=date.today().isoformat()
+    p=await db.get_player(uid)
+    if not p:
+        await c.answer("Сначала /start",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
-        p=await (await con.execute("SELECT cash,level FROM players WHERE user_id=?",(uid,))).fetchone()
-        claimed=await (await con.execute("SELECT quest_id FROM quest_claims WHERE user_id=? AND claimed_on=?",(uid,date.today().isoformat()))).fetchall()
+        claimed=await (await con.execute(
+            "SELECT quest_id FROM quest_claims WHERE user_id=? AND claimed_on=?", (uid,today)
+        )).fetchall()
+        chest=await (await con.execute(
+            "SELECT 1 FROM daily_chests WHERE user_id=? AND opened_on=?", (uid,today)
+        )).fetchone()
+        games=await (await con.execute(
+            "SELECT COUNT(*) FROM game_daily WHERE user_id=? AND played_on=?", (uid,today)
+        )).fetchone()
+        duel=await (await con.execute(
+            "SELECT 1 FROM battles WHERE (attacker_id=? OR defender_id=?) AND date(created_at)=?", (uid,uid,today)
+        )).fetchone()
     done={x[0] for x in claimed}
+    worked=bool(p["last_work"] and datetime.fromtimestamp(p["last_work"]).date()==date.today())
+    tasks=[
+        ("work","💼 Отработать смену",1000,worked),
+        ("level","⭐ Достичь 2 уровня",5000,p["level"]>=2),
+        ("chest","🎁 Открыть ежедневный сундук",2000,bool(chest)),
+        ("game","🕹️ Сыграть в мини-игру",2500,games[0]>=1),
+        ("duel","⚔️ Провести дуэль",4000,bool(duel)),
+    ]
     rows=[]
-    for qid,label,reward,goal,progress in [
-        ("work","Отработать смену",1000,1,1 if (await db.get_player(uid))["last_work"] and datetime.fromtimestamp((await db.get_player(uid))["last_work"]).date()==date.today() else 0),
-        ("level","Достичь 2 уровня",5000,2,p[1])]:
-        status="✅ Забрано" if qid in done else ("🎁 Забрать" if progress>=goal else "🔒 Не выполнено")
+    completed=0
+    for qid,label,reward,ready in tasks:
+        status="✅ Забрано" if qid in done else ("🎁 Забрать" if ready else "🔒 Не выполнено")
+        if qid in done: completed+=1
         rows.append((f"{label} · {money(reward)} · {status}",f"quest:{qid}"))
-    await show(c,"🎯 <b>ЕЖЕДНЕВНЫЕ ЗАДАНИЯ</b>\nВыполняй цели и забирай награды.",rows)
+    await show(c,f"🎯 <b>ЕЖЕДНЕВНЫЕ ЗАДАНИЯ</b>\nВыполняй задания и забирай награды!\n\n📋 Выполнено: {completed}/5",rows)
 
 @dp.callback_query(F.data.startswith("quest:"))
 async def quest_claim(c):
-    qid=c.data.split(":")[1]; uid=c.from_user.id
+    qid=c.data.split(":",1)[1]
+    uid=c.from_user.id
+    today=date.today().isoformat()
     p=await db.get_player(uid)
-    ready=(qid=="work" and p["last_work"] and datetime.fromtimestamp(p["last_work"]).date()==date.today()) or (qid=="level" and p["level"]>=2)
-    reward=1000 if qid=="work" else 5000
-    if not ready: await c.answer("Задание ещё не выполнено!",show_alert=True); return
+    if not p:
+        await c.answer("Сначала /start",show_alert=True); return
+    worked=bool(p["last_work"] and datetime.fromtimestamp(p["last_work"]).date()==date.today())
     async with aiosqlite.connect(db.path) as con:
+        if qid=="chest":
+            ready=bool(await (await con.execute(
+                "SELECT 1 FROM daily_chests WHERE user_id=? AND opened_on=?", (uid,today)
+            )).fetchone())
+        elif qid=="game":
+            ready=(await (await con.execute(
+                "SELECT COUNT(*) FROM game_daily WHERE user_id=? AND played_on=?", (uid,today)
+            )).fetchone())[0]>=1
+        elif qid=="duel":
+            ready=bool(await (await con.execute(
+                "SELECT 1 FROM battles WHERE (attacker_id=? OR defender_id=?) AND date(created_at)=?", (uid,uid,today)
+            )).fetchone())
+        elif qid=="work": ready=worked
+        elif qid=="level": ready=p["level"]>=2
+        else:
+            await c.answer("Задание не найдено.",show_alert=True); return
+        rewards={"work":1000,"level":5000,"chest":2000,"game":2500,"duel":4000}
+        if not ready:
+            await c.answer("Задание ещё не выполнено!",show_alert=True); return
         try:
-            await con.execute("INSERT INTO quest_claims VALUES(?,?,?)",(uid,qid,date.today().isoformat()))
-            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(reward,uid))
+            await con.execute("BEGIN IMMEDIATE")
+            await con.execute("INSERT INTO quest_claims VALUES(?,?,?)",(uid,qid,today))
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(rewards[qid],uid))
             await con.commit()
         except aiosqlite.IntegrityError:
-            await c.answer("Награда уже получена сегодня!",show_alert=True); return
-    await show(c,f"🎁 Награда получена: {money(reward)}")
+            await con.rollback()
+            await c.answer("Награда за это задание уже получена сегодня!",show_alert=True); return
+    await show(c,f"🎉 <b>ЗАДАНИЕ ВЫПОЛНЕНО!</b>\n💰 Получено: {money(rewards[qid])}",[("🎯 Другие задания","quests")])
 
 @dp.callback_query(F.data == "games")
 async def games(c):

@@ -228,9 +228,7 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
         await show(c,
             f"📦 <b>{escape(asset[1])}</b>\nОриентировочная стоимость: {money(base_price)}\n\n"
             "Выбери цену для обычной продажи или стартовую цену аукциона:",
-            [(f"🏷 Продать · 90% ({money(base_price*90//100)})",f"trade_sell:{kind}:{asset_id}:90"),
-             (f"🏷 Продать · 100% ({money(base_price)})",f"trade_sell:{kind}:{asset_id}:100"),
-             (f"🏷 Продать · 110% ({money(base_price*110//100)})",f"trade_sell:{kind}:{asset_id}:110"),
+            [(f"🏷 Продать за 90% · {money(base_price*90//100)}",f"trade_sell:{kind}:{asset_id}:90"),
              (f"🔨 Аукцион · старт 50% ({money(base_price//2)})",f"trade_auction:{kind}:{asset_id}:50"),
              (f"🔨 Аукцион · старт 80% ({money(base_price*80//100)})",f"trade_auction:{kind}:{asset_id}:80"),
              (f"🔨 Аукцион · старт 100% ({money(base_price)})",f"trade_auction:{kind}:{asset_id}:100"),
@@ -244,7 +242,7 @@ async def register_trading(dp, db, money, show, cars, businesses, properties, sh
         except ValueError:
             await c.answer("Некорректное объявление.", show_alert=True)
             return
-        if kind not in labels or percent not in (90,100,110):
+        if kind not in labels or percent != 90:
             await c.answer("Недопустимая цена.", show_alert=True)
             return
         async with aiosqlite.connect(db.path) as con:

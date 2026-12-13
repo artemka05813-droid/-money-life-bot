@@ -1654,6 +1654,12 @@ async def duel_accept(c):
     except (ValueError, IndexError):
         await c.answer("Вызов не найден.", show_alert=True)
         return
+    request = None
+    async with aiosqlite.connect(db.path) as con:
+        request = await (await con.execute("SELECT challenger_id,defender_id FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+    if request:
+        await db.get_player(request[0])
+        await db.get_player(request[1])
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
         row = await (await con.execute("SELECT challenger_id,defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
@@ -1857,6 +1863,8 @@ async def group_duel(m: Message):
     if uid == opponent or target_message.from_user.is_bot:
         await m.answer("Выбери другого участника, не бота.")
         return
+    await db.get_player(uid)
+    await db.get_player(opponent)
     async with aiosqlite.connect(db.path) as con:
         members = await (await con.execute(
             "SELECT user_id FROM group_members WHERE chat_id=? AND user_id IN (?,?)",

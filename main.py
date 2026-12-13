@@ -743,7 +743,7 @@ async def group_join(m: Message):
     await m.answer(f"🤝 {escape(u.first_name or 'Игрок')}, ты участвуешь в MONEY LIFE этого чата!\nЛичный прогресс общий с личным ботом и не сбрасывается.")
 
 
-@dp.message(F.text.startswith("/group"))
+@dp.message(F.text.regexp(r"^/group(?:@\\w+)?$"))
 async def group_info(m: Message):
     if not is_group_chat(m):
         await m.answer("Добавь бота в групповой чат, чтобы использовать групповые команды.")

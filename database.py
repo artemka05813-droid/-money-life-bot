@@ -4,6 +4,7 @@ import os
 import shutil
 from pathlib import Path
 from datetime import datetime
+import time
 
 
 class Database:
@@ -41,6 +42,8 @@ class Database:
                 xp INTEGER NOT NULL DEFAULT 0,
                 health INTEGER NOT NULL DEFAULT 100,
                 energy INTEGER NOT NULL DEFAULT 100,
+                energy_updated_at REAL NOT NULL DEFAULT 0,
+                health_updated_at REAL NOT NULL DEFAULT 0,
                 strength INTEGER NOT NULL DEFAULT 10,
                 defense INTEGER NOT NULL DEFAULT 10,
                 reputation INTEGER NOT NULL DEFAULT 0,
@@ -201,6 +204,17 @@ class Database:
                 ON players(cash, bank);
             """)
 
+            for migration in (
+                "ALTER TABLE players ADD COLUMN energy_updated_at REAL NOT NULL DEFAULT 0",
+                "ALTER TABLE players ADD COLUMN health_updated_at REAL NOT NULL DEFAULT 0",
+            ):
+                try:
+                    await db.execute(migration)
+                except aiosqlite.OperationalError as exc:
+                    if "duplicate column name" not in str(exc).lower():
+                        raise
+            now = time.time()
+            await db.execute("UPDATE players SET energy_updated_at=?, health_updated_at=? WHERE energy_updated_at=0 OR health_updated_at=0", (now, now))
             await db.commit()
             await db.execute("PRAGMA optimize")
 
@@ -223,14 +237,36 @@ class Database:
             await db.commit()
 
     async def get_player(self, user_id):
+        # +1 energy every 5 minutes; +1 health every 15 minutes.
         async with aiosqlite.connect(self.path) as db:
             db.row_factory = aiosqlite.Row
-            cursor = await db.execute(
-                "SELECT * FROM players WHERE user_id = ?",
-                (user_id,)
-            )
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute("SELECT * FROM players WHERE user_id = ?", (user_id,))
             row = await cursor.fetchone()
-            return dict(row) if row else None
+            if not row:
+                await db.commit()
+                return None
+            now = time.time()
+            energy, health = int(row["energy"]), int(row["health"])
+            et = float(row["energy_updated_at"] or now)
+            ht = float(row["health_updated_at"] or now)
+            eg = max(0, int((now - et) // 300))
+            hg = max(0, int((now - ht) // 900))
+            if energy >= 100:
+                et = now
+            elif eg:
+                energy = min(100, energy + eg)
+                et = now if energy >= 100 else et + eg * 300
+            if health >= 100:
+                ht = now
+            elif hg:
+                health = min(100, health + hg)
+                ht = now if health >= 100 else ht + hg * 900
+            await db.execute("UPDATE players SET energy=?, health=?, energy_updated_at=?, health_updated_at=? WHERE user_id=?", (energy, health, et, ht, user_id))
+            cursor = await db.execute("SELECT * FROM players WHERE user_id = ?", (user_id,))
+            refreshed = await cursor.fetchone()
+            await db.commit()
+            return dict(refreshed) if refreshed else None
 
     async def add_money(self, user_id, amount, account="cash"):
         if amount <= 0 or account not in ("cash", "bank"):
@@ -322,32 +358,23 @@ class Database:
             return [dict(row) for row in rows]
 
     async def add_xp(self, user_id, amount):
+        try:
+            amount = int(amount)
+        except (TypeError, ValueError):
+            return False
         if amount <= 0:
             return False
-
         async with aiosqlite.connect(self.path) as db:
-            cursor = await db.execute("""
-                SELECT level, xp FROM players
-                WHERE user_id = ?
-            """, (user_id,))
-
+            await db.execute("BEGIN IMMEDIATE")
+            cursor = await db.execute("SELECT level, xp FROM players WHERE user_id = ?", (user_id,))
             player = await cursor.fetchone()
-
             if not player:
+                await db.rollback()
                 return False
-
-            level, xp = player
-            xp += amount
-
+            level, xp = int(player[0]), int(player[1]) + amount
             while xp >= level * 100:
                 xp -= level * 100
                 level += 1
-
-            await db.execute("""
-                UPDATE players
-                SET level = ?, xp = ?
-                WHERE user_id = ?
-            """, (level, xp, user_id))
-
+            await db.execute("UPDATE players SET level=?, xp=? WHERE user_id=?", (level, xp, user_id))
             await db.commit()
             return level

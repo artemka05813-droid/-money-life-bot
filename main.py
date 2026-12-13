@@ -1040,10 +1040,16 @@ async def quest_claim(c):
 
 @dp.callback_query(F.data == "games")
 async def games(c):
-    await show(c,"🕹️ <b>ГОРОДСКИЕ МИНИ-ИГРЫ</b>\nИграй, выполняй задания и зарабатывай игровую валюту. Каждая игра доступна раз в день.",
-               [("🎲 Удачный кубик · шанс 1/2","game:dice"),
-                ("🧠 Викторина · ответь правильно","game:quiz"),
-                ("🍀 Ежедневная лотерея","game:lottery")])
+    await show(c,
+        "🕹️ <b>АРКАДНЫЙ КЛУБ MONEY LIFE</b>\n"
+        "Выбирай испытание, проверяй удачу и забирай награды!\n"
+        "Каждую мини-игру можно пройти один раз в день. Попытки независимые.",
+        [("🎲 Удачный кубик · до 2 500 ₽","game:dice"),
+         ("🧠 Викторина дня · 4 000 ₽","game:quiz"),
+         ("🍀 Лотерея · джекпот 10 000 ₽","game:lottery"),
+         ("✊ Камень, ножницы, бумага","mini:rps"),
+         ("🗝️ Охота за сокровищами","mini:treasure"),
+         ("🎯 Угадай число","mini:guess")])
 
 @dp.callback_query(F.data.startswith("game:"))
 async def play_game(c):
@@ -1088,6 +1094,75 @@ async def game_answer(c):
         await con.commit()
     await show(c,("✅ Верно!" if won else "❌ Неверно. Правильный ответ — 96.")+(f"\nНаграда: {money(reward)}" if reward else ""),
                [("🕹️ Другие игры","games")])
+
+@dp.callback_query(F.data.startswith("mini:"))
+async def mini_games(c: CallbackQuery):
+    parts = c.data.split(":")
+    if len(parts) < 2:
+        await c.answer("Игра не найдена.", show_alert=True)
+        return
+    game = parts[1]
+    uid = c.from_user.id
+    today = date.today().isoformat()
+    if game == "rps" and len(parts) == 2:
+        await show(c, "✊ <b>КАМЕНЬ, НОЖНИЦЫ, БУМАГА</b>\nВыбери свой ход. Победа принесёт 6 500 ₽, ничья — 1 500 ₽.",
+                   [("✊ Камень", "mini:rps:rock"), ("✌️ Ножницы", "mini:rps:scissors"), ("📄 Бумага", "mini:rps:paper")])
+        return
+    if game == "treasure" and len(parts) == 2:
+        await show(c, "🗝️ <b>ОХОТА ЗА СОКРОВИЩАМИ</b>\nПеред тобой три сундука. В одном спрятан приз 12 000 ₽. Какой откроешь?",
+                   [("📦 Сундук №1", "mini:treasure:1"), ("🎁 Сундук №2", "mini:treasure:2"), ("💎 Сундук №3", "mini:treasure:3")])
+        return
+    if game == "guess" and len(parts) == 2:
+        await show(c, "🎯 <b>УГАДАЙ ЧИСЛО</b>\nКомпьютер загадал число от 1 до 3. Угадай — получишь 9 000 ₽!",
+                   [("1️⃣", "mini:guess:1"), ("2️⃣", "mini:guess:2"), ("3️⃣", "mini:guess:3")])
+        return
+    if game not in {"rps", "treasure", "guess"} or len(parts) != 3:
+        await c.answer("Такого испытания нет.", show_alert=True)
+        return
+    choice = parts[2]
+    if game == "rps" and choice not in {"rock", "scissors", "paper"}:
+        await c.answer("Неверный ход.", show_alert=True)
+        return
+    if game in {"treasure", "guess"} and choice not in {"1", "2", "3"}:
+        await c.answer("Выбери один из трёх вариантов.", show_alert=True)
+        return
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        try:
+            await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",
+                              (uid, "mini_" + game, today))
+        except aiosqlite.IntegrityError:
+            await con.rollback()
+            await c.answer("Эта мини-игра уже пройдена сегодня. Попробуй завтра!", show_alert=True)
+            return
+        reward = 0
+        if game == "rps":
+            bot_choice = random.choice(("rock", "scissors", "paper"))
+            icons = {"rock": "✊ Камень", "scissors": "✌️ Ножницы", "paper": "📄 Бумага"}
+            beats = {"rock": "scissors", "scissors": "paper", "paper": "rock"}
+            if choice == bot_choice:
+                reward, result = 1500, "🤝 Ничья! Тебе начислен небольшой приз."
+            elif beats[choice] == bot_choice:
+                reward, result = 6500, "🏆 Ты победил! Отличный ход!"
+            else:
+                result = "😅 Компьютер оказался хитрее. В следующий раз повезёт!"
+            details = f"Твой ход: {icons[choice]}\nХод компьютера: {icons[bot_choice]}\n"
+        elif game == "treasure":
+            lucky = str(random.randint(1, 3))
+            reward = 12000 if choice == lucky else 0
+            result = "💎 Ты нашёл сокровище!" if reward else f"📦 В сундуке №{choice} пусто. Сокровище было в другом сундуке."
+            details = f"Счастливый сундук: №{lucky}\n"
+        else:
+            secret = str(random.randint(1, 3))
+            reward = 9000 if choice == secret else 0
+            result = "🎯 Попадание! Ты угадал число!" if reward else "🙈 Не угадал! Попробуй ещё раз завтра."
+            details = f"Загаданное число: {secret}\n"
+        if reward:
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
+        await con.commit()
+    await show(c, f"🎮 <b>ИСПЫТАНИЕ ЗАВЕРШЕНО</b>\n\n{result}\n{details}💰 Награда: <b>{money(reward)}</b>",
+               [("🕹️ Вернуться в аркадный клуб", "games"), ("👤 Мой профиль", "profile")])
+
 
 @dp.callback_query(F.data == "casino")
 async def casino(c):

@@ -37,6 +37,9 @@ dp.callback_query.outer_middleware(GroupMenuOwnershipMiddleware())
 # Ожидаемые пользовательские ставки: не зависят от FSM и переживают переходы между сообщениями.
 CUSTOM_CASINO_PENDING = {}
 
+# Keep long-lived background tasks strongly referenced until shutdown.
+_BACKGROUND_TASKS = set()
+
 # Главный администратор проекта MONEY LIFE
 ADMIN_IDS = {8638568946}
 
@@ -1358,7 +1361,7 @@ async def auctions(c):
         hours = max(0, int((datetime.fromisoformat(ends)-datetime.now()).total_seconds() // 3600))
         lines.append(f"🚘 {escape(name)} · {money(current)}\nПродавец: {escape(seller_name)} · Осталось ~{hours} ч.")
         if seller != c.from_user.id:
-            next_bid = max(start, current + max(1000, current * 5 // 100))
+            next_bid = start if not bid else max(start, bid + max(1000, bid * 5 // 100))
             buttons.append((f"Ставка +5% · {money(next_bid)}", f"bid:{aid}"))
     await show(c, "\n".join(lines), buttons + [("🔄 Обновить","auctions"),("🚗 Гараж","garage")])
 
@@ -3013,7 +3016,9 @@ async def main():
     await db.init()
     await init_extra()
     await register_trading(dp, db, money, show, CARS, BUSINESSES, PROPERTIES, SHOP_ITEMS)
-    asyncio.create_task(legacy_auction_settlement_worker())
+    settlement_task = asyncio.create_task(legacy_auction_settlement_worker())
+    _BACKGROUND_TASKS.add(settlement_task)
+    settlement_task.add_done_callback(_BACKGROUND_TASKS.discard)
     bot=Bot(token=BOT_TOKEN,default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     print(f"{GAME_NAME} ULTIMATE запущен")
     try:

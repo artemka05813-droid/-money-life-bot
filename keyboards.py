@@ -3,7 +3,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 MENU_CATEGORIES = {
     "earning": ("💼 Заработок", [("💼 Работа", "work"), ("🕹️ Игры", "games"), ("🎁 Бонус", "daily"), ("📦 Сундук", "chest"), ("🎯 Задания", "quests")]),
-    "assets": ("🏡 Имущество", [("🚘 Автосалон", "cars"), ("🏠 Недвижимость", "realty"), ("🏢 Бизнес", "business"), ("🚗 Гараж", "garage"), ("💼 Активы", "assets"), ("🏷 Авторынок", "market"), ("🔨 Аукцион", "auctions")]),
+    "assets": ("🏡 Имущество", [("🚘 Автосалон", "cars"), ("🏠 Недвижимость", "realty"), ("🏢 Бизнес", "business"), ("🚗 Гараж", "garage"), ("💼 Активы", "assets"), ("🏷 Авторынок", "market"), ("🔨 Аукцион", "auctions"), ("🏛 Торговая площадка", "trade_home")]),
     "shopping": ("🛍️ Покупки", [("🛍️ Магазин", "shop"), ("🎒 Инвентарь", "inventory")]),
     "more": ("✨ Ещё", [("❤️ Здоровье и развитие", "life"), ("🏁 Гонки", "races"), ("⚔️ Дуэли", "battles"), ("🥷 Криминал", "robbery"), ("🎰 Казино", "casino"), ("👥 Кланы", "clans"), ("🏆 Рейтинг", "top"), ("🎖 Достижения", "achievements"), ("💎 VIP-клуб", "vip"), ("💸 Переводы", "transfer"), ("⚙️ Настройки", "settings"), ("🏦 Банк", "bank")]),
 }

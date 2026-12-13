@@ -431,6 +431,10 @@ async def init_extra():
           user_id INTEGER PRIMARY KEY, claimed_on TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS casino_jackpot(
           id INTEGER PRIMARY KEY CHECK(id=1), balance INTEGER NOT NULL DEFAULT 0);
+        CREATE TABLE IF NOT EXISTS life_action_cooldowns(
+          user_id INTEGER NOT NULL, action TEXT NOT NULL, used_at REAL NOT NULL,
+          PRIMARY KEY(user_id, action),
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         """)
         for migration in (
             "ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''",
@@ -2768,6 +2772,138 @@ async def admin_broadcast(m: Message):
         except Exception:
             failed += 1
     await m.answer(f"✅ Рассылка завершена. Доставлено: {sent}. Не доставлено: {failed}.")
+
+
+
+@dp.callback_query(F.data == "life")
+async def life_menu(c: CallbackQuery):
+    p = await db.get_player(c.from_user.id)
+    if not p:
+        await c.answer("Сначала нажми /start.", show_alert=True)
+        return
+    await show(
+        c,
+        "❤️ <b>ЦЕНТР ЗДОРОВЬЯ И РАЗВИТИЯ</b>\n\n"
+        f"❤️ Здоровье: <b>{p['health']}/100</b>\n"
+        f"⚡ Энергия: <b>{p['energy']}/100</b>\n"
+        f"💪 Сила: <b>{p['strength']}</b>\n"
+        f"🛡 Защита: <b>{p['defense']}</b>\n\n"
+        "❤️ Лечение — восстановить здоровье в больнице.\n"
+        "🛌 Отдых — восстановить энергию и немного здоровья.\n"
+        "🍔 Перекус — быстро вернуть часть сил.\n"
+        "💊 Аптечка — экстренно восстановить здоровье.\n"
+        "🏋️ Тренировка — повысить силу.\n"
+        "🛡 Экипировка — повысить защиту.",
+        [
+            ("🏥 Больница · 5 000 ₽", "life:hospital"),
+            ("🛌 Отдохнуть · бесплатно", "life:rest"),
+            ("🍔 Перекус · 1 500 ₽", "life:food"),
+            ("💊 Аптечка · 2 500 ₽", "life:medkit"),
+            ("🏋️ Тренировка · 3 000 ₽", "life:train"),
+            ("🛡 Купить броню · 10 000 ₽", "life:armor"),
+            ("👤 Мой профиль", "profile"),
+        ]
+    )
+
+
+@dp.callback_query(F.data.startswith("life:"))
+async def life_action(c: CallbackQuery):
+    uid = c.from_user.id
+    action = c.data.split(":", 1)[1]
+    settings = {
+        "hospital": (5000, 0, 100, 0, 0, 0, 0, "Лечение в больнице"),
+        "rest": (0, 0, 10, 100, 0, 0, 21600, "Отдых"),
+        "food": (1500, 5, 0, 15, 0, 0, 1800, "Перекус"),
+        "medkit": (2500, 30, 0, 0, 0, 0, 3600, "Аптечка"),
+        "train": (3000, 0, 0, -20, 5, 0, 7200, "Тренировка"),
+        "armor": (10000, 0, 0, 0, 0, 5, 0, "Броня"),
+    }
+    if action not in settings:
+        await c.answer("Действие не найдено.", show_alert=True)
+        return
+    cost, heal, bonus_health, energy_delta, strength_delta, defense_delta, cooldown, label = settings[action]
+    now = time.time()
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        row = await (await con.execute(
+            "SELECT cash, health, energy, strength, defense FROM players WHERE user_id=?", (uid,)
+        )).fetchone()
+        if not row:
+            await con.rollback()
+            await c.answer("Сначала нажми /start.", show_alert=True)
+            return
+        cash, health, energy, strength, defense = map(int, row)
+        if action == "hospital" and health >= 100:
+            await con.rollback()
+            await c.answer("❤️ Здоровье уже полностью восстановлено.", show_alert=True)
+            return
+        if action == "rest" and energy >= 100 and health >= 100:
+            await con.rollback()
+            await c.answer("Ты уже полностью восстановился.", show_alert=True)
+            return
+        if action == "food" and energy >= 100 and health >= 100:
+            await con.rollback()
+            await c.answer("Ты пока не нуждаешься в перекусе.", show_alert=True)
+            return
+        if action == "medkit" and health >= 100:
+            await con.rollback()
+            await c.answer("❤️ Здоровье уже полностью восстановлено.", show_alert=True)
+            return
+        if action == "train" and energy < 20:
+            await con.rollback()
+            await c.answer("⚡ Нужно минимум 20 энергии для тренировки.", show_alert=True)
+            return
+        if action == "train" and strength >= 1000:
+            await con.rollback()
+            await c.answer("💪 Достигнут максимальный уровень силы (1000).", show_alert=True)
+            return
+        if action == "armor" and defense >= 1000:
+            await con.rollback()
+            await c.answer("🛡 Достигнут максимальный уровень защиты (1000).", show_alert=True)
+            return
+        if cash < cost:
+            await con.rollback()
+            await c.answer(f"Не хватает денег. Нужно {money(cost)}.", show_alert=True)
+            return
+        if cooldown:
+            last = await (await con.execute(
+                "SELECT used_at FROM life_action_cooldowns WHERE user_id=? AND action=?",
+                (uid, action)
+            )).fetchone()
+            if last and now - float(last[0]) < cooldown:
+                remaining = int(cooldown - (now - float(last[0])))
+                hours, rem = divmod(remaining, 3600)
+                minutes = rem // 60
+                await con.rollback()
+                await c.answer(f"⏳ Повторить можно через {hours} ч. {minutes} мин.", show_alert=True)
+                return
+        new_health = min(100, health + heal + bonus_health)
+        new_energy = max(0, min(100, energy + energy_delta))
+        new_strength = min(1000, strength + strength_delta)
+        new_defense = min(1000, defense + defense_delta)
+        await con.execute(
+            "UPDATE players SET cash=cash-?, health=?, energy=?, strength=?, defense=?, "
+            "health_updated_at=?, energy_updated_at=? WHERE user_id=?",
+            (cost, new_health, new_energy, new_strength, new_defense, now, now, uid)
+        )
+        if cooldown:
+            await con.execute(
+                "INSERT INTO life_action_cooldowns(user_id,action,used_at) VALUES(?,?,?) "
+                "ON CONFLICT(user_id,action) DO UPDATE SET used_at=excluded.used_at",
+                (uid, action, now)
+            )
+        await con.commit()
+    p = await db.get_player(uid)
+    await show(
+        c,
+        f"✅ <b>{label.upper()} — УСПЕШНО!</b>\n"
+        f"💸 Потрачено: {money(cost)}\n"
+        f"❤️ Здоровье: {p['health']}/100\n"
+        f"⚡ Энергия: {p['energy']}/100\n"
+        f"💪 Сила: {p['strength']}\n"
+        f"🛡 Защита: {p['defense']}",
+        [("❤️ Центр здоровья", "life"), ("👤 Профиль", "profile")]
+    )
 
 
 @dp.callback_query()

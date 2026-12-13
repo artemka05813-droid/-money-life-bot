@@ -224,7 +224,7 @@ async def job_current(c):
     await show(c, f"💼 Твоя профессия: {job[1]}\nЗарплата: {money(job[2])}–{money(job[3])}\n\nНажми «Выйти на смену», чтобы заработать.",
                [("🕒 Выйти на смену","job:shift"),("🔄 Сменить профессию","work")])
 
-@dp.callback_query(F.data.startswith("job:"))
+@dp.callback_query(F.data.startswith("job:") & (F.data != "job:shift") & (F.data != "job:current"))
 async def job_action(c):
     action=c.data.split(":")[1]
     if action in ("current","shift"): return
@@ -537,7 +537,6 @@ async def play_game(c):
 async def game_answer(c):
     uid=c.from_user.id; today=date.today().isoformat()
     async with aiosqlite.connect(db.path) as con:
-        used=await (await con.execute("SELECT 1 FROM game_daily WHERE user_id='x' AND game_id='quiz' AND played_on=?",(today,))).fetchone()
         # Claim is unique per player/day; the database key prevents replay.
         try:
             await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",(uid,"quiz",today))

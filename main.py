@@ -43,8 +43,8 @@ _BACKGROUND_TASKS = set()
 # Главный администратор проекта MONEY LIFE
 ADMIN_IDS = {8638568946}
 
-# Сбалансированная экономика: бизнес выплачивает 70% базового дохода в сутки.
-BUSINESS_PAYOUT_PERCENT = 70
+# Усиленная экономика: бизнес выплачивает 80% базового дохода в сутки.
+BUSINESS_PAYOUT_PERCENT = 80
 BUSINESS_UPKEEP_PERCENT = 10
 
 def is_admin(user_id: int) -> bool:

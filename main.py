@@ -15,6 +15,7 @@ from aiogram.types import Message, CallbackQuery, ForceReply
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.utils.keyboard import InlineKeyboardBuilder
+from aiogram.exceptions import TelegramNetworkError, TelegramServerError
 
 from config import BOT_TOKEN, GAME_NAME, CURRENCY, WORK_COOLDOWN, MIN_WORK_REWARD, MAX_WORK_REWARD
 from database import Database
@@ -1905,8 +1906,18 @@ async def main():
     await init_extra()
     bot=Bot(token=BOT_TOKEN,default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     print(f"{GAME_NAME} ULTIMATE запущен")
-    try: await dp.start_polling(bot)
-    finally: await bot.session.close()
+    try:
+        # Telegram may briefly return 502/Bad Gateway during startup.
+        # Keep the bot process alive and retry polling instead of exiting.
+        while True:
+            try:
+                await dp.start_polling(bot)
+                break
+            except (TelegramNetworkError, TelegramServerError) as e:
+                print(f"Telegram API временно недоступен: {e}. Повтор через 5 секунд.")
+                await asyncio.sleep(5)
+    finally:
+        await bot.session.close()
 
 if __name__=="__main__":
     asyncio.run(main())

@@ -1030,6 +1030,11 @@ async def vip_buy(c):
     _,label,price,percent=item
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
+        current = await (await con.execute("SELECT cash,vip FROM players WHERE user_id=?", (c.from_user.id,))).fetchone()
+        if not current or VIP_RANK[tier] <= VIP_RANK.get(current[1] or "none",-1):
+            await con.rollback()
+            await c.answer("Этот VIP-уровень уже куплен или недоступен.",show_alert=True)
+            return
         cur=await con.execute("UPDATE players SET cash=cash-?,vip=? WHERE user_id=? AND cash>=?",(price,tier,c.from_user.id,price))
         if not cur.rowcount:
             await con.rollback(); await c.answer("Недостаточно наличных.",show_alert=True); return

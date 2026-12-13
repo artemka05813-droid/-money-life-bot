@@ -436,6 +436,9 @@ async def init_extra():
           user_id INTEGER NOT NULL, action TEXT NOT NULL, used_at REAL NOT NULL,
           PRIMARY KEY(user_id, action),
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS asset_billing(
+          user_id INTEGER PRIMARY KEY, last_billed_at TEXT NOT NULL,
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         """)
         for migration in (
             "ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''",
@@ -453,34 +456,34 @@ async def add_xp(uid, amount):
     await db.add_xp(uid, amount)
 
 async def award_daily_income(uid):
+    """Начисляет пассивный доход и раз в 24 часа списывает содержание активов."""
     today = date.today()
     now = datetime.now()
     total = 0
+    expenses_paid = 0
     async with aiosqlite.connect(db.path) as con:
-        # Serialize claims: businesses pay every 6 hours, property rent remains daily.
         await con.execute("BEGIN IMMEDIATE")
+
+        # Бизнес приносит на 15% больше прежнего дохода; выплата каждые 6 часов.
         cur = await con.execute("SELECT id, income, last_income FROM businesses WHERE user_id=?", (uid,))
         for item_id, income, last in await cur.fetchall():
             if not income:
                 continue
             try:
-                # Legacy date-only values are initialized without a retroactive payout.
-                if not last or len(last) == 10:
-                    last_paid = now
-                else:
-                    last_paid = datetime.fromisoformat(last)
+                last_paid = datetime.fromisoformat(last) if last and len(last) > 10 else now
             except (ValueError, TypeError):
                 last_paid = now
             elapsed_periods = max(int((now - last_paid).total_seconds() // 21600), 0)
             periods = min(elapsed_periods, 4)
             if periods:
-                total += max(1, int(income) // 4) * periods
-                # Offline business income is capped at 24 hours; discard older backlog.
+                boosted_payout = max(1, int(income) * 115 // 100 // 4)
+                total += boosted_payout * periods
                 next_paid = now if elapsed_periods > 4 else last_paid + timedelta(hours=6 * periods)
                 await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (next_paid.isoformat(timespec="seconds"), item_id, uid))
             elif not last or len(last) == 10:
                 await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (now.isoformat(timespec="seconds"), item_id, uid))
-        # Property rent keeps its original once-per-day schedule.
+
+        # Аренда недвижимости начисляется ежедневно.
         cur = await con.execute("SELECT id, rent, last_income FROM properties WHERE user_id=?", (uid,))
         for item_id, rent, last in await cur.fetchall():
             if not rent:
@@ -491,12 +494,44 @@ async def award_daily_income(uid):
                 last_day = today - timedelta(days=1)
             days = min(max((today - last_day).days, 0), 30)
             if days:
-                total += rent * days
+                total += int(rent) * days
                 await con.execute("UPDATE properties SET last_income=? WHERE id=? AND user_id=?", (today.isoformat(), item_id, uid))
+
+        # Первый запуск только фиксирует старт расчёта — старые игроки не получают
+        # неожиданный счёт сразу после обновления. Далее списание раз в 24 часа.
+        billing = await (await con.execute("SELECT last_billed_at FROM asset_billing WHERE user_id=?", (uid,))).fetchone()
+        if not billing:
+            await con.execute("INSERT INTO asset_billing(user_id,last_billed_at) VALUES(?,?)", (uid, now.isoformat(timespec="seconds")))
+        else:
+            try:
+                last_bill = datetime.fromisoformat(billing[0])
+            except (ValueError, TypeError):
+                last_bill = now
+            days_due = min(max(int((now - last_bill).total_seconds() // 86400), 0), 7)
+            if days_due:
+                car_cost = await (await con.execute(
+                    "SELECT COALESCE(SUM(MAX(100, CAST(price * 0.0005 AS INTEGER))),0) FROM cars WHERE user_id=?", (uid,)
+                )).fetchone()
+                property_cost = await (await con.execute(
+                    "SELECT COALESCE(SUM(MAX(100, CAST(price * 0.0008 AS INTEGER))),0) FROM properties WHERE user_id=?", (uid,)
+                )).fetchone()
+                business_cost = await (await con.execute(
+                    "SELECT COALESCE(SUM(CAST(income * 1.15 * 0.10 AS INTEGER)),0) FROM businesses WHERE user_id=?", (uid,)
+                )).fetchone()
+                daily_bill = int(car_cost[0] or 0) + int(property_cost[0] or 0) + int(business_cost[0] or 0)
+                requested = daily_bill * days_due
+                balance = await (await con.execute("SELECT cash FROM players WHERE user_id=?", (uid,))).fetchone()
+                available = int(balance[0]) if balance else 0
+                expenses_paid = min(requested, available)
+                if expenses_paid:
+                    await con.execute("UPDATE players SET cash=cash-? WHERE user_id=?", (expenses_paid, uid))
+                next_bill = now if days_due >= 7 else last_bill + timedelta(days=days_due)
+                await con.execute("UPDATE asset_billing SET last_billed_at=? WHERE user_id=?", (next_bill.isoformat(timespec="seconds"), uid))
+
         if total:
             await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (total, uid))
         await con.commit()
-    return total
+    return total, expenses_paid
 
 @dp.message(CommandStart())
 async def start(m: Message, state: FSMContext):
@@ -1053,23 +1088,34 @@ async def buy_property(c):
 
 @dp.callback_query(F.data == "assets")
 async def assets(c):
-    collected = await award_daily_income(c.from_user.id)
+    collected, expenses_paid = await award_daily_income(c.from_user.id)
     async with aiosqlite.connect(db.path) as con:
         b=await (await con.execute("SELECT name,income FROM businesses WHERE user_id=?",(c.from_user.id,))).fetchall()
-        p=await (await con.execute("SELECT name,rent FROM properties WHERE user_id=?",(c.from_user.id,))).fetchall()
-        cars_count=(await (await con.execute("SELECT COUNT(*) FROM cars WHERE user_id=?",(c.from_user.id,))).fetchone())[0]
-    daily = sum(int(v or 0) for _,v in b) + sum(int(v or 0) for _,v in p)
+        p=await (await con.execute("SELECT name,rent,price FROM properties WHERE user_id=?",(c.from_user.id,))).fetchall()
+        car_rows=await (await con.execute("SELECT name,price FROM cars WHERE user_id=?",(c.from_user.id,))).fetchall()
+    business_gross = sum(int(v or 0) * 115 // 100 for _,v in b)
+    business_cost = sum(int(v or 0) * 115 // 1000 for _,v in b)
+    property_cost = sum(max(100, int(price or 0) * 8 // 10000) for _,_,price in p)
+    car_cost = sum(max(100, int(price or 0) * 5 // 10000) for _,price in car_rows)
+    daily_income = business_gross + sum(int(v or 0) for _,v,_ in p)
+    daily_expenses = business_cost + property_cost + car_cost
+    daily_net = daily_income - daily_expenses
     lines=[
         "🏙 <b>ТВОЯ ИМПЕРИЯ</b>",
         "━━━━━━━━━━━━━━━━━━",
-        f"🚘 Автомобилей в гараже: <b>{cars_count}</b>",
+        f"🚘 Автомобилей в гараже: <b>{len(car_rows)}</b>",
         f"🏢 Бизнесов: <b>{len(b)}</b> · 🏠 Объектов: <b>{len(p)}</b>",
-        f"💸 Пассивный доход: <b>{money(daily)}</b> в сутки",
+        f"💰 Доход до расходов: <b>{money(daily_income)}</b>/день",
+        f"🧾 Содержание активов: <b>{money(daily_expenses)}</b>/день",
+        f"💸 Чистый доход: <b>{money(daily_net)}</b>/день",
     ]
     if collected:
-        lines.append(f"\n🎉 Собрано сегодня: <b>+{money(collected)}</b>")
-    lines += ["\n🏢 <b>БИЗНЕСЫ</b>"] + ([f"• {escape(n)} — {money(v)}/день" for n,v in b] or ["Пока нет бизнесов."])
-    lines += ["\n🏠 <b>НЕДВИЖИМОСТЬ</b>"] + ([f"• {escape(n)} — {money(v)}/день" for n,v in p] or ["Пока нет недвижимости."])
+        lines.append(f"\n🎉 Начислено пассивного дохода: <b>+{money(collected)}</b>")
+    if expenses_paid:
+        lines.append(f"🧾 Оплачено расходов: <b>−{money(expenses_paid)}</b>")
+    lines += ["\n🏢 <b>БИЗНЕСЫ</b>"] + ([f"• {escape(n)} — {money(int(v)*115//100)}/день · содержание {money(int(v)*115//1000)}" for n,v in b] or ["Пока нет бизнесов."])
+    lines += ["\n🏠 <b>НЕДВИЖИМОСТЬ</b>"] + ([f"• {escape(n)} — аренда {money(v)}/день · коммуналка {money(max(100,int(price)*8//10000))}" for n,v,price in p] or ["Пока нет недвижимости."])
+    lines += ["\n🚘 <b>АВТОМОБИЛИ</b>"] + ([f"• {escape(n)} — обслуживание {money(max(100,int(price)*5//10000))}/день" for n,price in car_rows] or ["Гараж пуст."])
     await show(c,"\n".join(lines),[("🏢 Купить бизнес","business"),("🏠 Купить недвижимость","realty"),("🚗 Мой гараж","garage")])
 
 @dp.callback_query(F.data == "shop")

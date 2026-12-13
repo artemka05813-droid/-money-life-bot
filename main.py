@@ -11,7 +11,7 @@ from aiogram.filters import CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
 from aiogram.fsm.storage.memory import MemoryStorage
-from aiogram.types import Message, CallbackQuery
+from aiogram.types import Message, CallbackQuery, ForceReply
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.utils.keyboard import InlineKeyboardBuilder
@@ -1185,7 +1185,18 @@ async def casino_custom_bet(c, state: FSMContext):
         await c.answer("Игра не найдена",show_alert=True); return
     CUSTOM_CASINO_PENDING[c.from_user.id] = game
     await state.clear()
-    await show(c,"✏️ <b>СВОЯ СТАВКА</b>\nОтправь одним сообщением сумму от 1 до 1 000 000 000 ₽.",[])
+    # ForceReply нужен в группах: Telegram Privacy Mode не передаёт боту
+    # обычные сообщения участников, но передаёт ответы на сообщение бота.
+    await c.answer("Жду сумму ставки")
+    await c.message.answer(
+        "✏️ <b>СВОЯ СТАВКА</b>\n"
+        "Ответь на это сообщение суммой от 1 до 1 000 000 000 ₽.\n"
+        "Например: <code>25000</code>",
+        reply_markup=ForceReply(
+            selective=False,
+            input_field_placeholder="Введи сумму, например 25000"
+        )
+    )
 
 @dp.message(CasinoBetState.waiting)
 async def casino_custom_amount(m: Message, state: FSMContext):
@@ -1791,7 +1802,14 @@ async def fallback(m: Message, state: FSMContext):
     # Универсально ловим текст ставки независимо от FSM-состояния.
     pending_game = CUSTOM_CASINO_PENDING.get(m.from_user.id)
     if pending_game:
-        raw = (m.text or "").replace(" ", "").replace("_", "").replace(",", "")
+        # В группе принимаем только ответ на ForceReply-подсказку,
+        # чтобы случайные сообщения не становились ставками.
+        if m.chat.type in ("group", "supergroup"):
+            replied = m.reply_to_message
+            if not replied or replied.from_user is None or replied.from_user.is_bot is not True:
+                await m.answer("↩️ Ответь именно на сообщение бота с запросом суммы ставки.")
+                return
+        raw = (m.text or "").strip().replace(" ", "").replace("_", "").replace(",", "")
         if not raw.isdigit() or not (1 <= int(raw) <= 1_000_000_000):
             await m.answer("⛔ Введи целое число от 1 до 1 000 000 000 ₽. Например: 25000")
             return

@@ -987,8 +987,7 @@ async def car_detail(c):
     elif auction:
         rows.append(("🔨 Уже участвует в аукционе","auctions"))
     else:
-        rows += [("🏷 Продать за 90%",f"market_list:{car_id}:90"),("🏷 Продать за 100%",f"market_list:{car_id}:100"),
-                 ("🏷 Продать за 110%",f"market_list:{car_id}:110"),("🏷 Продать за 120%",f"market_list:{car_id}:120"),
+        rows += [("🏷 Продать за 90%",f"market_list:{car_id}:90"),
                  ("🔨 Аукцион · старт 80%",f"auction_list:{car_id}:80"),("🔨 Аукцион · старт 100%",f"auction_list:{car_id}:100")]
     await show(c, f"🚘 <b>{escape(car[0])}</b>\nСостояние: {car[1]}%\nТюнинг: {car[2]} ур.", rows)
 
@@ -1265,7 +1264,7 @@ async def car_market(c):
 async def market_list_car(c):
     try: _,raw_id,raw_percent=c.data.split(":"); car_id,percent=int(raw_id),int(raw_percent)
     except ValueError: await c.answer("Некорректная цена.",show_alert=True); return
-    if percent not in (90,100,110,120): await c.answer("Недопустимая цена.",show_alert=True); return
+    if percent != 90: await c.answer("Обычная продажа доступна только за 90% стоимости.",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
         car=await (await con.execute("SELECT name,price FROM cars WHERE id=? AND user_id=?",(car_id,c.from_user.id))).fetchone()
@@ -1310,6 +1309,7 @@ async def market_buy(c):
 
 
 async def settle_auctions():
+    """Закрывает истёкшие автомобильные аукционы, не теряя зарезервированные ставки."""
     now = datetime.now().isoformat()
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
@@ -1319,14 +1319,25 @@ async def settle_auctions():
         )).fetchall()
         for aid, seller, car_id, bid, winner in expired:
             if winner and bid > 0:
+                seller_exists = await (await con.execute(
+                    "SELECT 1 FROM players WHERE user_id=?", (seller,)
+                )).fetchone()
+                winner_exists = await (await con.execute(
+                    "SELECT 1 FROM players WHERE user_id=?", (winner,)
+                )).fetchone()
                 owned = await (await con.execute(
                     "SELECT 1 FROM cars WHERE id=? AND user_id=?", (car_id, seller)
                 )).fetchone()
-                if owned:
+                if seller_exists and winner_exists and owned:
                     await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (bid, seller))
                     await con.execute("UPDATE cars SET user_id=? WHERE id=? AND user_id=?", (winner, car_id, seller))
+                elif winner_exists:
+                    # If the car vanished or the seller account is unavailable,
+                    # release the reserved bid instead of burning the winner's money.
+                    await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (bid, winner))
             await con.execute("UPDATE car_auctions SET status='closed' WHERE id=?", (aid,))
         await con.commit()
+
 
 @dp.callback_query(F.data == "auctions")
 async def auctions(c):
@@ -2987,11 +2998,22 @@ async def fallback(m: Message, state: FSMContext):
         return
     await m.answer("Используй кнопки игрового меню или команду /start.",reply_markup=main_menu())
 
+async def legacy_auction_settlement_worker():
+    """Автоматически завершает автомобильные аукционы, даже если никто не открыл меню."""
+    while True:
+        try:
+            await settle_auctions()
+        except Exception as exc:
+            print(f"Ошибка завершения автоаукциона: {exc}")
+        await asyncio.sleep(60)
+
+
 async def main():
     if not BOT_TOKEN: raise RuntimeError("Не указан BOT_TOKEN в переменных окружения.")
     await db.init()
     await init_extra()
     await register_trading(dp, db, money, show, CARS, BUSINESSES, PROPERTIES, SHOP_ITEMS)
+    asyncio.create_task(legacy_auction_settlement_worker())
     bot=Bot(token=BOT_TOKEN,default=DefaultBotProperties(parse_mode=ParseMode.HTML))
     print(f"{GAME_NAME} ULTIMATE запущен")
     try:

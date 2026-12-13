@@ -385,24 +385,43 @@ async def add_xp(uid, amount):
 
 async def award_daily_income(uid):
     today = date.today()
+    now = datetime.now()
     total = 0
     async with aiosqlite.connect(db.path) as con:
-        # Serialize income collection so simultaneous clicks cannot pay the same rent twice.
+        # Serialize claims: businesses pay every 6 hours, property rent remains daily.
         await con.execute("BEGIN IMMEDIATE")
-        for table, field in (("businesses", "income"), ("properties", "rent")):
-            cur = await con.execute(f"SELECT id, {field}, last_income FROM {table} WHERE user_id=?", (uid,))
-            rows = await cur.fetchall()
-            for item_id, income, last in rows:
-                if not income:
-                    continue
-                try:
-                    last_day = date.fromisoformat(last) if last else today - timedelta(days=1)
-                except ValueError:
-                    last_day = today - timedelta(days=1)
-                days = min(max((today - last_day).days, 0), 30)
-                if days:
-                    total += income * days
-                    await con.execute(f"UPDATE {table} SET last_income=? WHERE id=? AND user_id=?", (today.isoformat(), item_id, uid))
+        cur = await con.execute("SELECT id, income, last_income FROM businesses WHERE user_id=?", (uid,))
+        for item_id, income, last in await cur.fetchall():
+            if not income:
+                continue
+            try:
+                # Legacy date-only values are initialized without a retroactive payout.
+                if not last or len(last) == 10:
+                    last_paid = now
+                else:
+                    last_paid = datetime.fromisoformat(last)
+            except (ValueError, TypeError):
+                last_paid = now
+            periods = min(max(int((now - last_paid).total_seconds() // 21600), 0), 4)
+            if periods:
+                total += max(1, int(income) // 4) * periods
+                next_paid = last_paid + timedelta(hours=6 * periods)
+                await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (next_paid.isoformat(timespec="seconds"), item_id, uid))
+            elif not last or len(last) == 10:
+                await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (now.isoformat(timespec="seconds"), item_id, uid))
+        # Property rent keeps its original once-per-day schedule.
+        cur = await con.execute("SELECT id, rent, last_income FROM properties WHERE user_id=?", (uid,))
+        for item_id, rent, last in await cur.fetchall():
+            if not rent:
+                continue
+            try:
+                last_day = date.fromisoformat(last) if last else today - timedelta(days=1)
+            except (ValueError, TypeError):
+                last_day = today - timedelta(days=1)
+            days = min(max((today - last_day).days, 0), 30)
+            if days:
+                total += rent * days
+                await con.execute("UPDATE properties SET last_income=? WHERE id=? AND user_id=?", (today.isoformat(), item_id, uid))
         if total:
             await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (total, uid))
         await con.commit()
@@ -784,7 +803,7 @@ async def catalog_page(c: CallbackQuery):
         return
     catalogs = {
         "buycar": ("🚘 <b>ПРЕМИАЛЬНЫЙ АВТОСАЛОН</b>", CARS),
-        "buybiz": ("🏢 <b>БИЗНЕС-ИМПЕРИЯ</b> · Доход начисляется раз в день", BUSINESSES),
+        "buybiz": ("🏢 <b>БИЗНЕС-ИМПЕРИЯ</b> · Выплаты каждые 6 часов", BUSINESSES),
         "buyprop": ("🏠 <b>НЕДВИЖИМОСТЬ</b> · Ежедневная аренда", PROPERTIES),
         "buyitem": ("🛍️ <b>ПРЕМИУМ-МАГАЗИН</b>", SHOP_ITEMS),
     }
@@ -876,7 +895,7 @@ async def car_upgrade(c):
     await show(c, "✅ Автомобиль улучшен!", [("🚗 В гараж", "garage")])
 
 @dp.callback_query(F.data == "business")
-async def businesses(c): await catalog(c, "🏢 <b>БИЗНЕС-ИМПЕРИЯ</b> · Доход начисляется раз в день", BUSINESSES, "buybiz")
+async def businesses(c): await catalog(c, "🏢 <b>БИЗНЕС-ИМПЕРИЯ</b> · Выплаты каждые 6 часов", BUSINESSES, "buybiz")
 
 @dp.callback_query(F.data.startswith("buybiz:"))
 async def buy_business(c):
@@ -886,9 +905,9 @@ async def buy_business(c):
     if not await db.remove_money(c.from_user.id,price): await c.answer("Не хватает денег!",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
         await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
-                          (c.from_user.id,iid,name,income,date.today().isoformat()))
+                          (c.from_user.id,iid,name,income,datetime.now().isoformat(timespec="seconds"))
         await con.commit()
-    await c.message.answer_photo("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000", caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(income)} в сутки")
+    await c.message.answer_photo("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000", caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(max(1, income // 4))} каждые 6 часов")
     await show(c,"Покупка сохранена!",[("Мои активы","assets")])
 
 @dp.callback_query(F.data == "realty")
@@ -2452,7 +2471,7 @@ async def admin_give_asset(m: Message, kind: str):
             await m.answer("Бизнес с таким business_id не найден."); return
         async with aiosqlite.connect(db.path) as con:
             await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
-                              (uid, item[0], item[1], item[3], date.today().isoformat()))
+                              (uid, item[0], item[1], item[3], datetime.now().isoformat(timespec="seconds"))
             await con.commit()
     await m.answer(f"✅ Выдано игроку <code>{uid}</code>: {escape(item[1])}.")
 

@@ -1174,7 +1174,7 @@ async def casino(c):
     async with aiosqlite.connect(db.path) as con:
         pool = (await (await con.execute("SELECT balance FROM casino_jackpot WHERE id=1")).fetchone() or (0,))[0]
     await show(c,
-        f"🎰 <b>КАЗИНО MONEY LIFE</b>\\nТолько виртуальные деньги. Выбирай игру!\\n\\n💎 Общий джекпот: <b>{money(pool)}</b>",
+        f"🎰 <b>КАЗИНО MONEY LIFE</b>\nТолько виртуальные деньги. Выбирай игру!\n\n💎 Общий джекпот: <b>{money(pool)}</b>",
         [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),
          ("🎰 Слоты — до x5 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
          ("🃏 Блэкджек — x2","casino:blackjack"),
@@ -1208,7 +1208,7 @@ async def casino_daily(c):
         await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
         await con.commit()
     await show(c,
-        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС КАЗИНО</b>\\nПолучено: <b>{money(reward)}</b>\\nVIP-бонус учтён. Забирай награду снова завтра!",
+        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС КАЗИНО</b>\nПолучено: <b>{money(reward)}</b>\nVIP-бонус учтён. Забирай награду снова завтра!",
         [("🎰 В казино","casino"),("💎 Улучшить VIP","vip")])
 
 @dp.callback_query(F.data == "casino_top")
@@ -1231,8 +1231,8 @@ async def casino_top(c):
     for i, (name, rounds, net, wins) in enumerate(rows, 1):
         sign = "+" if net >= 0 else ""
         lines.append(f"{i}. {escape(str(name))} — {sign}{money(net)} · {wins} побед · {rounds} игр")
-    lines.append(f"\\nТвоя статистика: {own[0]} игр · {'+' if own[1]>=0 else ''}{money(own[1])}")
-    await show(c, "\\n".join(lines), [("🎰 В казино","casino"),("💎 VIP-клуб","vip")])
+    lines.append(f"\nТвоя статистика: {own[0]} игр · {'+' if own[1]>=0 else ''}{money(own[1])}")
+    await show(c, "\n".join(lines), [("🎰 В казино","casino"),("💎 VIP-клуб","vip")])
 
 @dp.callback_query(F.data.startswith("casino:"))
 async def casino_choose(c, state: FSMContext):

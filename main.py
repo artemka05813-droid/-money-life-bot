@@ -22,6 +22,13 @@ from keyboards import main_menu
 db = Database()
 dp = Dispatcher(storage=MemoryStorage())
 
+# Главный администратор проекта MONEY LIFE
+ADMIN_IDS = {8638568946}
+
+def is_admin(user_id: int) -> bool:
+    return user_id in ADMIN_IDS
+
+
 # Цены намеренно увеличены: прогресс в игре рассчитан на долгую экономику.
 CARS = [
     ("granta", "🚗 Lada Granta", 180_000, 900),
@@ -709,6 +716,40 @@ async def pay(m):
     if not await db.transfer(m.from_user.id,target,amount):
         await m.answer("Перевод не выполнен: проверь ID игрока и баланс."); return
     await m.answer(f"✅ Переведено {money(amount)} игроку <code>{target}</code>.")
+
+@dp.message(F.text == "/admin")
+async def admin_panel(m: Message):
+    if not is_admin(m.from_user.id):
+        await m.answer("⛔ У тебя нет доступа к панели администратора.")
+        return
+    async with aiosqlite.connect(db.path) as con:
+        total = await (await con.execute("SELECT COUNT(*) FROM players")).fetchone()
+        cash = await (await con.execute("SELECT COALESCE(SUM(cash + bank), 0) FROM players")).fetchone()
+    await m.answer(
+        "👑 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n\n"
+        f"🆔 Твой ID: <code>{m.from_user.id}</code>\n"
+        f"👥 Игроков: {total[0]}\n"
+        f"💰 Всего игровой валюты: {money(cash[0])}\n\n"
+        "Выдать деньги игроку: <code>/give ID сумма</code>"
+    )
+
+@dp.message(F.text.startswith("/give "))
+async def admin_give_money(m: Message):
+    if not is_admin(m.from_user.id):
+        await m.answer("⛔ Команда доступна только администратору.")
+        return
+    try:
+        _, raw_id, raw_amount = m.text.split()
+        target_id, amount = int(raw_id), int(raw_amount)
+        if amount <= 0 or amount > 1_000_000_000:
+            raise ValueError
+    except (ValueError, TypeError):
+        await m.answer("Формат: <code>/give ID сумма</code>\nПример: <code>/give 123456789 50000</code>")
+        return
+    if not await db.add_money(target_id, amount):
+        await m.answer("Игрок не найден. Пусть он сначала запустит бота командой /start.")
+        return
+    await m.answer(f"✅ Выдано {money(amount)} игроку <code>{target_id}</code>.")
 
 @dp.callback_query()
 async def unknown(c):

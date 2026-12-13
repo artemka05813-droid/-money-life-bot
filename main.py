@@ -2535,7 +2535,7 @@ async def admin_give_asset(m: Message, kind: str):
             await m.answer("Бизнес с таким business_id не найден."); return
         async with aiosqlite.connect(db.path) as con:
             await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
-                              (uid, item[0], item[1], item[3], datetime.now().isoformat(timespec="seconds"))
+                              (uid, item[0], item[1], item[3], datetime.now().isoformat(timespec="seconds")))
             await con.commit()
     await m.answer(f"✅ Выдано игроку <code>{uid}</code>: {escape(item[1])}.")
 

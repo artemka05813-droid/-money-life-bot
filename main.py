@@ -327,8 +327,7 @@ async def profile(c: CallbackQuery):
            f"🚨 Розыск: {p['wanted']}")
     await show(c, txt, [("⚙️ Настройки профиля", "settings")])
 
-@dp.callback_query(F.data == "work")
-async def work(c: CallbackQuery):
+async def render_job_page(c: CallbackQuery, page: int = 0):
     player = await db.get_player(c.from_user.id)
     if not player:
         await c.answer("Сначала нажми /start", show_alert=True)
@@ -336,16 +335,39 @@ async def work(c: CallbackQuery):
     async with aiosqlite.connect(db.path) as con:
         cur = await con.execute("SELECT job_id FROM player_jobs WHERE user_id=?", (c.from_user.id,))
         selected = await cur.fetchone()
+    per_page = 5
+    total_pages = max(1, (len(JOBS) + per_page - 1) // per_page)
+    page = max(0, min(page, total_pages - 1))
     level = player["level"]
-    rows = []
-    for jid, label, low, high, energy, req in JOBS:
+    rows = [("🧑‍💼 Моя текущая профессия", "job:current")]
+    start_index = page * per_page
+    for jid, label, low, high, energy, req in JOBS[start_index:start_index + per_page]:
         lock = "🔓" if level >= req else "🔒"
         rows.append((f"{lock} {label} · {money(low)}–{money(high)} · ур. {req}", f"job:{jid}"))
-    rows.insert(0, ("🧑‍💼 Моя текущая профессия", "job:current"))
-    text = (f"💼 <b>ЦЕНТР КАРЬЕРЫ</b>\nТвой уровень: <b>{level}</b> · Опыт: {player['xp']} XP\n"
-            "Открывай новые профессии, повышая уровень. Закрытые работы видны заранее.\n"
+    if page > 0:
+        rows.append(("⬅️ Предыдущие 5 профессий", f"jobpage:{page - 1}"))
+    if page < total_pages - 1:
+        rows.append(("Следующие 5 профессий ➡️", f"jobpage:{page + 1}"))
+    text = (f"💼 <b>ЦЕНТР КАРЬЕРЫ</b> · Страница {page + 1}/{total_pages}\n"
+            f"Твой уровень: <b>{level}</b> · Опыт: {player['xp']} XP\n"
+            "На каждой странице не больше 5 профессий. Закрытые работы откроются с нужным уровнем.\n"
             + (f"\nТекущая работа: {selected[0]}" if selected else "\nТы пока без профессии."))
     await show(c, text, rows)
+
+
+@dp.callback_query(F.data == "work")
+async def work(c: CallbackQuery):
+    await render_job_page(c, 0)
+
+
+@dp.callback_query(F.data.startswith("jobpage:"))
+async def job_page(c: CallbackQuery):
+    try:
+        page = int(c.data.split(":", 1)[1])
+    except (ValueError, IndexError):
+        await c.answer("Страница не найдена.", show_alert=True)
+        return
+    await render_job_page(c, page)
 
 @dp.callback_query(F.data == "job:current")
 async def job_current(c):

@@ -98,6 +98,10 @@ async def init_extra():
           id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER NOT NULL,
           result TEXT NOT NULL, reward INTEGER NOT NULL, created_at TEXT NOT NULL);
         """)
+        try:
+            await con.execute("ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''")
+        except Exception:
+            pass
         await con.commit()
 
 async def add_xp(uid, amount):
@@ -494,7 +498,6 @@ async def race_run(c):
     chance=min(0.85,0.45+car[0]*0.05+car[1]*0.002)
     won=random.random()<chance; reward=8000 if won else 0
     if reward: await db.add_money(c.from_user.id,reward)
-    await con.execute if False else asyncio.sleep(0)
     async with aiosqlite.connect(db.path) as con:
         await con.execute("INSERT INTO race_results(user_id,result,reward,created_at) VALUES(?,?,?,?)",
                           (c.from_user.id,"win" if won else "loss",reward,datetime.now().isoformat()))
@@ -559,9 +562,6 @@ async def clan_leave(c):
     async with aiosqlite.connect(db.path) as con:
         await con.execute("DELETE FROM clan_members WHERE user_id=?",(c.from_user.id,)); await con.commit()
     await show(c,"Ты покинул клан.")
-
-@dp.callback_query(F.data == "clan:leave")
-async def clan_leave_duplicate(c): pass
 
 @dp.callback_query(F.data == "transfer")
 async def transfer_info(c):

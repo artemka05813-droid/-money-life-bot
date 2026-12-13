@@ -268,6 +268,10 @@ async def init_extra():
           chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
           PRIMARY KEY(chat_id, message_id),
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS casino_daily_claims(
+          user_id INTEGER PRIMARY KEY, claimed_on TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS casino_jackpot(
+          id INTEGER PRIMARY KEY CHECK(id=1), balance INTEGER NOT NULL DEFAULT 0);
         """)
         for migration in (
             "ALTER TABLE properties ADD COLUMN last_income TEXT DEFAULT ''",
@@ -278,6 +282,7 @@ async def init_extra():
             except aiosqlite.OperationalError as exc:
                 if "duplicate column name" not in str(exc).lower():
                     raise
+        await con.execute("INSERT OR IGNORE INTO casino_jackpot(id,balance) VALUES(1,0)")
         await con.commit()
 
 async def add_xp(uid, amount):
@@ -1166,8 +1171,68 @@ async def mini_games(c: CallbackQuery):
 
 @dp.callback_query(F.data == "casino")
 async def casino(c):
-    await show(c,"🎰 <b>КАЗИНО MONEY LIFE</b>\nТолько виртуальные деньги. Выбери игру:",
-        [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),("🎰 Слоты — до x5","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),("🃏 Блэкджек — x2","casino:blackjack")])
+    async with aiosqlite.connect(db.path) as con:
+        pool = (await (await con.execute("SELECT balance FROM casino_jackpot WHERE id=1")).fetchone() or (0,))[0]
+    await show(c,
+        f"🎰 <b>КАЗИНО MONEY LIFE</b>\\nТолько виртуальные деньги. Выбирай игру!\\n\\n💎 Общий джекпот: <b>{money(pool)}</b>",
+        [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),
+         ("🎰 Слоты — до x5 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
+         ("🃏 Блэкджек — x2","casino:blackjack"),
+         ("🎁 Ежедневный бонус казино","casino_daily"),
+         ("🏆 Рейтинг игроков казино","casino_top"),
+         ("💎 VIP-клуб","vip")])
+
+@dp.callback_query(F.data == "casino_daily")
+async def casino_daily(c):
+    uid, today = c.from_user.id, date.today().isoformat()
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        row = await (await con.execute(
+            "SELECT p.vip, d.claimed_on FROM players p LEFT JOIN casino_daily_claims d ON d.user_id=p.user_id WHERE p.user_id=?",
+            (uid,)
+        )).fetchone()
+        if not row:
+            await con.rollback()
+            await c.answer("Сначала нажми /start", show_alert=True)
+            return
+        vip, claimed = row
+        if claimed == today:
+            await con.rollback()
+            await c.answer("🎁 Бонус уже забран. Возвращайся завтра!", show_alert=True)
+            return
+        reward = 5_000 * (100 + VIP_BONUS.get(vip or "none", 0)) // 100
+        await con.execute(
+            "INSERT INTO casino_daily_claims(user_id,claimed_on) VALUES(?,?) ON CONFLICT(user_id) DO UPDATE SET claimed_on=excluded.claimed_on",
+            (uid, today)
+        )
+        await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
+        await con.commit()
+    await show(c,
+        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС КАЗИНО</b>\\nПолучено: <b>{money(reward)}</b>\\nVIP-бонус учтён. Забирай награду снова завтра!",
+        [("🎰 В казино","casino"),("💎 Улучшить VIP","vip")])
+
+@dp.callback_query(F.data == "casino_top")
+async def casino_top(c):
+    async with aiosqlite.connect(db.path) as con:
+        rows = await (await con.execute("""
+            SELECT p.name, COUNT(h.id) AS rounds,
+                   COALESCE(SUM(h.result-h.bet),0) AS net,
+                   COALESCE(SUM(CASE WHEN h.result>h.bet THEN 1 ELSE 0 END),0) AS wins
+            FROM players p JOIN casino_history h ON h.user_id=p.user_id
+            GROUP BY p.user_id ORDER BY net DESC, wins DESC LIMIT 10
+        """)).fetchall()
+        own = await (await con.execute(
+            "SELECT COUNT(*), COALESCE(SUM(result-bet),0) FROM casino_history WHERE user_id=?",
+            (c.from_user.id,)
+        )).fetchone()
+    lines = ["🏆 <b>ТОП ИГРОКОВ КАЗИНО</b>", "Рейтинг по чистому результату:"]
+    if not rows:
+        lines.append("Пока нет сыгранных раундов.")
+    for i, (name, rounds, net, wins) in enumerate(rows, 1):
+        sign = "+" if net >= 0 else ""
+        lines.append(f"{i}. {escape(str(name))} — {sign}{money(net)} · {wins} побед · {rounds} игр")
+    lines.append(f"\\nТвоя статистика: {own[0]} игр · {'+' if own[1]>=0 else ''}{money(own[1])}")
+    await show(c, "\\n".join(lines), [("🎰 В казино","casino"),("💎 VIP-клуб","vip")])
 
 @dp.callback_query(F.data.startswith("casino:"))
 async def casino_choose(c, state: FSMContext):
@@ -1232,7 +1297,12 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         else: await message.answer("Недостаточно наличных для такой ставки.")
         return
     if callback: await callback.answer("🎮 Игра начинается!")
+    jackpot_contribution = max(1, bet * 2 // 100)
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("UPDATE casino_jackpot SET balance=balance+? WHERE id=1", (jackpot_contribution,))
+        await con.commit()
 
+    jackpot_eligible = False
     if game == "dice":
         player_roll = await message.answer_dice(emoji="🎲")
         house_roll = await message.answer_dice(emoji="🎲")
@@ -1255,6 +1325,7 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         reels = [random.choice(symbols) for _ in range(3)]
         if reels[0] == reels[1] == reels[2]:
             multiplier = 5
+            jackpot_eligible = True
             slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Джекпот x5!"
         elif len(set(reels)) == 2:
             multiplier = 1.5
@@ -1281,14 +1352,23 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         detail = f"🃏 Ты: {player}\nДилер: {dealer}"
 
     prize = int(bet * multiplier)
-    if prize:
-        await db.add_money(uid, prize)
+    jackpot_win = 0
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        if jackpot_eligible and random.random() < 0.035:
+            pool_row = await (await con.execute("SELECT balance FROM casino_jackpot WHERE id=1")).fetchone()
+            jackpot_win = int(pool_row[0]) if pool_row else 0
+            if jackpot_win:
+                await con.execute("UPDATE casino_jackpot SET balance=0 WHERE id=1")
+        total_return = prize + jackpot_win
+        if total_return:
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (total_return, uid))
         await con.execute("INSERT INTO casino_history(user_id,game,bet,result,created_at) VALUES(?,?,?,?,?)",
-                          (uid,game,bet,prize,datetime.now().isoformat()))
+                          (uid,game,bet,total_return,datetime.now().isoformat()))
         await con.commit()
     outcome = "🏆 Выигрыш!" if prize > bet else ("🤝 Ничья!" if prize == bet else "😔 Не повезло.")
-    result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}\n{outcome}"
+    jackpot_line = f"\n💎 ПРОГРЕССИВНЫЙ ДЖЕКПОТ: +{money(jackpot_win)}!" if jackpot_win else ""
+    result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}{jackpot_line}\n{outcome}"
     rows=[("🔁 Ещё раунд",f"casino:{game}"),("🎰 Все игры","casino")]
     await message.answer(result_text,reply_markup=kb(rows,back=True))
 

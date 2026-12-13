@@ -396,7 +396,7 @@ async def quests(c):
     done={x[0] for x in claimed}
     rows=[]
     for qid,label,reward,goal,progress in [
-        ("work","Отработать смену",1000,1,1 if (await db.get_player(uid))["last_work"] and time.time()-(await db.get_player(uid))["last_work"]<WORK_COOLDOWN else 0),
+        ("work","Отработать смену",1000,1,1 if (await db.get_player(uid))["last_work"] and datetime.fromtimestamp((await db.get_player(uid))["last_work"]).date()==date.today() else 0),
         ("level","Достичь 2 уровня",5000,2,p[1])]:
         status="✅ Забрано" if qid in done else ("🎁 Забрать" if progress>=goal else "🔒 Не выполнено")
         rows.append((f"{label} · {money(reward)} · {status}",f"quest:{qid}"))
@@ -406,7 +406,7 @@ async def quests(c):
 async def quest_claim(c):
     qid=c.data.split(":")[1]; uid=c.from_user.id
     p=await db.get_player(uid)
-    ready=(qid=="work" and p["last_work"] and time.time()-p["last_work"]<WORK_COOLDOWN) or (qid=="level" and p["level"]>=2)
+    ready=(qid=="work" and p["last_work"] and datetime.fromtimestamp(p["last_work"]).date()==date.today()) or (qid=="level" and p["level"]>=2)
     reward=1000 if qid=="work" else 5000
     if not ready: await c.answer("Задание ещё не выполнено!",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:

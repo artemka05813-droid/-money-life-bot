@@ -1,13 +1,27 @@
 
 import aiosqlite
+import os
+import shutil
+from pathlib import Path
 from datetime import datetime
 
 
 class Database:
-    def __init__(self, path="money_life.db"):
-        self.path = path
+    def __init__(self, path=None):
+        configured_path = path or os.getenv("DATABASE_PATH")
+        self.path = configured_path or "money_life.db"
+        self.legacy_path = "money_life.db" if configured_path else None
 
     async def init(self):
+        db_path = Path(self.path)
+        db_path.parent.mkdir(parents=True, exist_ok=True)
+
+        # Preserve an existing local database when moving to persistent storage.
+        legacy_path = Path(self.legacy_path) if self.legacy_path else None
+        if legacy_path and legacy_path.resolve() != db_path.resolve():
+            if legacy_path.is_file() and not db_path.exists():
+                shutil.copy2(legacy_path, db_path)
+
         async with aiosqlite.connect(self.path) as db:
             await db.execute("PRAGMA foreign_keys = ON")
 

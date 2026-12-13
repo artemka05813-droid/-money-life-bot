@@ -387,6 +387,8 @@ async def award_daily_income(uid):
     today = date.today()
     total = 0
     async with aiosqlite.connect(db.path) as con:
+        # Serialize income collection so simultaneous clicks cannot pay the same rent twice.
+        await con.execute("BEGIN IMMEDIATE")
         for table, field in (("businesses", "income"), ("properties", "rent")):
             cur = await con.execute(f"SELECT id, {field}, last_income FROM {table} WHERE user_id=?", (uid,))
             rows = await cur.fetchall()
@@ -400,7 +402,7 @@ async def award_daily_income(uid):
                 days = min(max((today - last_day).days, 0), 30)
                 if days:
                     total += income * days
-                    await con.execute(f"UPDATE {table} SET last_income=? WHERE id=?", (today.isoformat(), item_id))
+                    await con.execute(f"UPDATE {table} SET last_income=? WHERE id=? AND user_id=?", (today.isoformat(), item_id, uid))
         if total:
             await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (total, uid))
         await con.commit()
@@ -844,10 +846,28 @@ async def car_detail(c):
 
 @dp.callback_query(F.data.startswith(("repair:", "tune:")))
 async def car_upgrade(c):
-    action, raw = c.data.split(":"); cid=int(raw)
+    try:
+        action, raw = c.data.split(":")
+        cid = int(raw)
+    except (ValueError, TypeError):
+        await c.answer("Автомобиль не найден.",show_alert=True)
+        return
+    if action not in ("repair", "tune") or cid <= 0:
+        await c.answer("Недопустимая операция.",show_alert=True)
+        return
     cost = 5000 if action=="repair" else 25000
-    if not await db.remove_money(c.from_user.id,cost): await c.answer("Недостаточно наличных!",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        car = await (await con.execute("SELECT id FROM cars WHERE id=? AND user_id=?", (cid,c.from_user.id))).fetchone()
+        if not car:
+            await con.rollback()
+            await c.answer("Эта машина не принадлежит тебе.",show_alert=True)
+            return
+        debit = await con.execute("UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?", (cost,c.from_user.id,cost))
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Недостаточно наличных!",show_alert=True)
+            return
         if action=="repair":
             await con.execute("UPDATE cars SET condition=100 WHERE id=? AND user_id=?",(cid,c.from_user.id))
         else:
@@ -889,13 +909,24 @@ async def buy_property(c):
 
 @dp.callback_query(F.data == "assets")
 async def assets(c):
-    await award_daily_income(c.from_user.id)
+    collected = await award_daily_income(c.from_user.id)
     async with aiosqlite.connect(db.path) as con:
         b=await (await con.execute("SELECT name,income FROM businesses WHERE user_id=?",(c.from_user.id,))).fetchall()
         p=await (await con.execute("SELECT name,rent FROM properties WHERE user_id=?",(c.from_user.id,))).fetchall()
-    lines=["🏦 <b>МОИ АКТИВЫ</b>","\n🏢 Бизнесы:"]+[f"• {escape(n)} — {money(v)}/день" for n,v in b]
-    lines += ["\n🏠 Недвижимость:"]+[f"• {escape(n)} — {money(v)}/день" for n,v in p]
-    await show(c,"\n".join(lines),[("🏢 Купить бизнес","business"),("🏠 Купить недвижимость","realty")])
+        cars_count=(await (await con.execute("SELECT COUNT(*) FROM cars WHERE user_id=?",(c.from_user.id,))).fetchone())[0]
+    daily = sum(int(v or 0) for _,v in b) + sum(int(v or 0) for _,v in p)
+    lines=[
+        "🏙 <b>ТВОЯ ИМПЕРИЯ</b>",
+        "━━━━━━━━━━━━━━━━━━",
+        f"🚘 Автомобилей в гараже: <b>{cars_count}</b>",
+        f"🏢 Бизнесов: <b>{len(b)}</b> · 🏠 Объектов: <b>{len(p)}</b>",
+        f"💸 Пассивный доход: <b>{money(daily)}</b> в сутки",
+    ]
+    if collected:
+        lines.append(f"\n🎉 Собрано сегодня: <b>+{money(collected)}</b>")
+    lines += ["\n🏢 <b>БИЗНЕСЫ</b>"] + ([f"• {escape(n)} — {money(v)}/день" for n,v in b] or ["Пока нет бизнесов."])
+    lines += ["\n🏠 <b>НЕДВИЖИМОСТЬ</b>"] + ([f"• {escape(n)} — {money(v)}/день" for n,v in p] or ["Пока нет недвижимости."])
+    await show(c,"\n".join(lines),[("🏢 Купить бизнес","business"),("🏠 Купить недвижимость","realty"),("🚗 Мой гараж","garage")])
 
 @dp.callback_query(F.data == "shop")
 async def shop(c): await catalog(c,"🛍️ <b>ПРЕМИУМ-МАГАЗИН</b>",SHOP_ITEMS,"buyitem")
@@ -1023,11 +1054,18 @@ async def market_list_car(c):
     except ValueError: await c.answer("Некорректная цена.",show_alert=True); return
     if percent not in (90,100,110,120): await c.answer("Недопустимая цена.",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
         car=await (await con.execute("SELECT name,price FROM cars WHERE id=? AND user_id=?",(car_id,c.from_user.id))).fetchone()
-        if not car: await c.answer("Машина не найдена.",show_alert=True); return
+        if not car:
+            await con.rollback()
+            await c.answer("Машина не найдена.",show_alert=True)
+            return
         exists=await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?",(car_id,))).fetchone()
         auction=await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'",(car_id,))).fetchone()
-        if exists or auction: await c.answer("Машина уже выставлена на торги или рынок.",show_alert=True); return
+        if exists or auction:
+            await con.rollback()
+            await c.answer("Машина уже выставлена на торги или рынок.",show_alert=True)
+            return
         price=max(1000,car[1]*percent//100)
         await con.execute("INSERT INTO market_listings(seller_id,item_type,item_id,price,created_at) VALUES(?,?,?,?,?)",(c.from_user.id,"car",car_id,price,datetime.now().isoformat()))
         await con.commit()
@@ -1110,13 +1148,16 @@ async def auction_list(c):
         await c.answer("Недопустимая стартовая цена.", show_alert=True)
         return
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
         car = await (await con.execute("SELECT name,price FROM cars WHERE id=? AND user_id=?", (car_id,c.from_user.id))).fetchone()
         if not car:
+            await con.rollback()
             await c.answer("Автомобиль не найден.", show_alert=True)
             return
         already = await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'", (car_id,))).fetchone()
         market = await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?", (car_id,))).fetchone()
         if already or market:
+            await con.rollback()
             await c.answer("Сначала сними машину с другого объявления.", show_alert=True)
             return
         start_price = max(1000, car[1] * percent // 100)
@@ -1953,10 +1994,21 @@ async def clan_join(c):
 
 @dp.callback_query(F.data == "clan:donate")
 async def clan_donate(c):
-    if not await db.remove_money(c.from_user.id,5000): await c.answer("Недостаточно денег",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("UPDATE clans SET balance=balance+5000 WHERE id=(SELECT clan_id FROM clan_members WHERE user_id=?)",(c.from_user.id,)); await con.commit()
-    await show(c,"💰 В казну внесено 5 000 ₽!")
+        await con.execute("BEGIN IMMEDIATE")
+        member = await (await con.execute("SELECT clan_id FROM clan_members WHERE user_id=?",(c.from_user.id,))).fetchone()
+        if not member:
+            await con.rollback()
+            await c.answer("Сначала вступи в клан.",show_alert=True)
+            return
+        debit = await con.execute("UPDATE players SET cash=cash-5000 WHERE user_id=? AND cash>=5000",(c.from_user.id,))
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Недостаточно наличных для взноса.",show_alert=True)
+            return
+        await con.execute("UPDATE clans SET balance=balance+5000 WHERE id=?",(member[0],))
+        await con.commit()
+    await show(c,"💰 В казну клана внесено 5 000 ₽!")
 
 @dp.callback_query(F.data == "clan:leave")
 async def clan_leave(c):

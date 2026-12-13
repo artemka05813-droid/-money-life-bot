@@ -327,9 +327,9 @@ async def work(c: CallbackQuery):
         lock = "🔓" if level >= req else "🔒"
         rows.append((f"{lock} {label} · {money(low)}–{money(high)} · ур. {req}", f"job:{jid}"))
     rows.insert(0, ("🧑‍💼 Моя текущая профессия", "job:current"))
-    text = (f"💼 <b>ЦЕНТР КАРЬЕРЫ</b>\\nТвой уровень: <b>{level}</b> · Опыт: {player['xp']} XP\\n"
-            "Открывай новые профессии, повышая уровень. Закрытые работы видны заранее.\\n"
-            + (f"\\nТекущая работа: {selected[0]}" if selected else "\\nТы пока без профессии."))
+    text = (f"💼 <b>ЦЕНТР КАРЬЕРЫ</b>\nТвой уровень: <b>{level}</b> · Опыт: {player['xp']} XP\n"
+            "Открывай новые профессии, повышая уровень. Закрытые работы видны заранее.\n"
+            + (f"\nТекущая работа: {selected[0]}" if selected else "\nТы пока без профессии."))
     await show(c, text, rows)
 
 @dp.callback_query(F.data == "job:current")
@@ -383,7 +383,7 @@ async def job_shift(c):
         await con.commit()
     await add_xp(uid,25)
     await send_illustration(c.message, JOB_PHOTOS.get(job[0], "https://images.unsplash.com/photo-1521737711867-e3b97375f902?w=1000"),
-        f"💼 <b>СМЕНА ЗАВЕРШЕНА</b>\\nПрофессия: {job[1]}\\nЗарплата: +{money(reward)}\\n⭐ Опыт: +25 XP\\n⚡ Энергия: −{job[4]}")
+        f"💼 <b>СМЕНА ЗАВЕРШЕНА</b>\nПрофессия: {job[1]}\nЗарплата: +{money(reward)}\n⭐ Опыт: +25 XP\n⚡ Энергия: −{job[4]}")
     await show(c,f"💰 <b>СМЕНА ЗАВЕРШЕНА</b>\nПрофессия: {job[1]}\nЗарплата: +{money(reward)}\n⭐ Опыт: +25 XP\n⚡ Энергия: −{job[4]}",
                [("💼 Центр карьеры","work"),("🕹️ Мини-игры","games")])
 
@@ -459,7 +459,7 @@ async def daily_chest(c: CallbackQuery):
     await db.add_money(uid, prize)
     await add_xp(uid, xp)
     await animation.edit_text(
-        f"🎁 <b>СУНДУК ОТКРЫТ!</b>\\nРедкость: {rarity}\\n💰 Награда: <b>{money(prize)}</b>\\n⭐ Опыт: +{xp} XP\\n\\nСледующий сундук — завтра."
+        f"🎁 <b>СУНДУК ОТКРЫТ!</b>\nРедкость: {rarity}\n💰 Награда: <b>{money(prize)}</b>\n⭐ Опыт: +{xp} XP\n\nСледующий сундук — завтра."
     )
     await c.message.answer("Возвращайся в город и продолжай развиваться.", reply_markup=main_menu())
 
@@ -627,7 +627,7 @@ async def buy_item(c):
                                 (c.from_user.id,iid,name,"item",date.today().isoformat()))
         await con.commit()
     await send_illustration(c.message, ITEM_PHOTOS.get(iid, "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000"),
-        f"🛍️ <b>ПОКУПКА УСПЕШНА!</b>\\n{name}\\nЦена: {money(price)}")
+        f"🛍️ <b>ПОКУПКА УСПЕШНА!</b>\n{name}\nЦена: {money(price)}")
     await show(c,f"✅ Куплено: {name}\nЦена: {money(price)}")
 
 @dp.callback_query(F.data == "inventory")
@@ -1015,7 +1015,7 @@ async def game_answer(c):
 
 @dp.callback_query(F.data == "casino")
 async def casino(c):
-    await show(c,"🎰 <b>КАЗИНО MONEY LIFE</b>\\nТолько виртуальные деньги. Выбери игру:",
+    await show(c,"🎰 <b>КАЗИНО MONEY LIFE</b>\nТолько виртуальные деньги. Выбери игру:",
         [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),("🎰 Слоты — до x5","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),("🃏 Блэкджек — x2","casino:blackjack")])
 
 @dp.callback_query(F.data.startswith("casino:"))
@@ -1046,7 +1046,7 @@ async def casino_play(c):
         house_roll = await c.message.answer_dice(emoji="🎲")
         x, y = player_roll.dice.value, house_roll.dice.value
         multiplier = 2 if x > y else (1 if x == y else 0)
-        detail = f"🎲 Твой бросок: {x}\\n🎲 Казино: {y}"
+        detail = f"🎲 Твой бросок: {x}\n🎲 Казино: {y}"
     elif game == "coin":
         await c.answer("🪙 Подбрасываем монету!")
         flip = await c.message.answer("🪙 Монета подбрасывается...")
@@ -1059,10 +1059,24 @@ async def casino_play(c):
         detail = "🪙 Монетка остановилась."
     elif game == "slots":
         await c.answer("🎰 Крутим барабаны!")
-        slot_roll = await c.message.answer_dice(emoji="🎰")
-        value = slot_roll.dice.value
-        multiplier = 5 if value == 64 else (3 if value in (1, 22, 43) else (1.5 if value % 5 == 0 else 0))
-        detail = f"🎰 Барабаны остановились! Выпало: {value}"
+        symbols = ("🍒", "🍋", "🍇", "🔔", "⭐", "7️⃣")
+        reels = [random.choice(symbols) for _ in range(3)]
+        slot_message = await c.message.answer("🎰 | 🎰 | 🎰")
+        for _ in range(4):
+            frame = " | ".join(random.choice(symbols) for _ in range(3))
+            await slot_message.edit_text(f"🎰 {frame}")
+            await asyncio.sleep(0.35)
+        await slot_message.edit_text(f"🎰 {' | '.join(reels)}")
+        if reels[0] == reels[1] == reels[2]:
+            multiplier = 5
+            slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Джекпот x5!"
+        elif len(set(reels)) == 2:
+            multiplier = 1.5
+            slot_result = "✨ ДВА ОДИНАКОВЫХ! Возврат x1,5 — ты в плюсе!"
+        else:
+            multiplier = 0
+            slot_result = "😔 Комбинация не совпала."
+        detail = f"🎰 Барабаны остановились!\n{' | '.join(reels)}\n{slot_result}"
     elif game == "roulette":
         await c.answer("🎡 Запускаем рулетку!")
         wheel = await c.message.answer("🎡 Рулетка вращается...")
@@ -1078,9 +1092,9 @@ async def casino_play(c):
         cards = await c.message.answer("🃏 🂠  🂠  🂠")
         await asyncio.sleep(0.8)
         player, dealer = random.randint(16, 21), random.randint(17, 21)
-        await cards.edit_text(f"🃏 Твои карты: {player}\\n🂠 Дилер: {dealer}")
+        await cards.edit_text(f"🃏 Твои карты: {player}\n🂠 Дилер: {dealer}")
         multiplier = 2 if player > dealer else (1 if player == dealer else 0)
-        detail = f"🃏 Ты: {player}\\nДилер: {dealer}"
+        detail = f"🃏 Ты: {player}\nДилер: {dealer}"
 
     prize = int(bet * multiplier)
     if prize:
@@ -1090,7 +1104,7 @@ async def casino_play(c):
                           (c.from_user.id, game, bet, prize, datetime.now().isoformat()))
         await con.commit()
     outcome = "🏆 Выигрыш!" if prize > bet else ("🤝 Ничья!" if prize == bet else "😔 Не повезло.")
-    await show(c, detail + f"\\nСтавка: {money(bet)}\\nВозврат: {money(prize)}\\n{outcome}",
+    await show(c, detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}\n{outcome}",
                [("🔁 Ещё раунд", f"casino:{game}"), ("🎰 Все игры", "casino")])
 
 @dp.callback_query(F.data == "robbery")

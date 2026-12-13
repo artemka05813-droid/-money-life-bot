@@ -384,7 +384,7 @@ async def daily(c: CallbackQuery):
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
         row = await (await con.execute(
-            "SELECT last_daily, daily_streak FROM players WHERE user_id=?", (uid,)
+            "SELECT last_daily, daily_streak, vip FROM players WHERE user_id=?", (uid,)
         )).fetchone()
         if not row:
             await con.rollback()
@@ -521,13 +521,18 @@ async def garage(c):
 
 @dp.callback_query(F.data.startswith("car:"))
 async def car_detail(c):
-    car_id = int(c.data.split(":")[1])
+    try: car_id=int(c.data.split(":")[1])
+    except ValueError: await c.answer("Машина не найдена.",show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
-        cur = await con.execute("SELECT name,condition,tuning FROM cars WHERE id=? AND user_id=?", (car_id,c.from_user.id))
-        car = await cur.fetchone()
-    if not car: await c.answer("Автомобиль не найден", show_alert=True); return
-    await show(c, f"🚘 <b>{escape(car[0])}</b>\nСостояние: {car[1]}%\nТюнинг: {car[2]} ур.",
-               [("🔧 Ремонт · 5 000 ₽", f"repair:{car_id}"), ("⚙️ Тюнинг · 25 000 ₽", f"tune:{car_id}")])
+        car=await (await con.execute("SELECT name,condition,tuning FROM cars WHERE id=? AND user_id=?",(car_id,c.from_user.id))).fetchone()
+        listed=await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?",(car_id,))).fetchone()
+    if not car: await c.answer("Автомобиль не найден",show_alert=True); return
+    rows=[("🔧 Ремонт · 5 000 ₽",f"repair:{car_id}"),("⚙️ Тюнинг · 25 000 ₽",f"tune:{car_id}")]
+    if listed: rows.append(("🏷 Уже выставлен на рынок","market"))
+    else:
+        rows += [("🏷 Продать за 90%",f"market_list:{car_id}:90"),("🏷 Продать за 100%",f"market_list:{car_id}:100"),
+                 ("🏷 Продать за 110%",f"market_list:{car_id}:110"),("🏷 Продать за 120%",f"market_list:{car_id}:120")]
+    await show(c,f"🚘 <b>{escape(car[0])}</b>\\nСостояние: {car[1]}%\\nТюнинг: {car[2]} ур.",rows)
 
 @dp.callback_query(F.data.startswith(("repair:", "tune:")))
 async def car_upgrade(c):
@@ -614,6 +619,118 @@ async def inventory(c):
     lines += ["\nАвтомобили:"]+[f"• {escape(x[0])}" for x in cars_owned]
     if not cars_owned: lines.append("Нет автомобилей.")
     await show(c,"\n".join(lines),[("🚗 Гараж","garage")])
+
+
+VIP_TIERS = [("bronze","🥉 VIP Бронза",250_000,10),("gold","🥇 VIP Золото",2_500_000,20),("platinum","💎 VIP Платина",15_000_000,35),("diamond","👑 VIP Алмаз",75_000_000,50)]
+VIP_RANK = {x[0]: i for i,x in enumerate(VIP_TIERS)}
+VIP_BONUS = {x[0]: x[3] for x in VIP_TIERS}
+
+@dp.callback_query(F.data == "achievements")
+async def achievements(c):
+    uid=c.from_user.id
+    async with aiosqlite.connect(db.path) as con:
+        cars_n=(await (await con.execute("SELECT COUNT(*) FROM cars WHERE user_id=?",(uid,))).fetchone())[0]
+        homes_n=(await (await con.execute("SELECT COUNT(*) FROM properties WHERE user_id=?",(uid,))).fetchone())[0]
+        biz_n=(await (await con.execute("SELECT COUNT(*) FROM businesses WHERE user_id=?",(uid,))).fetchone())[0]
+        p=await (await con.execute("SELECT cash,bank,level FROM players WHERE user_id=?",(uid,))).fetchone()
+        if not p:
+            await c.answer("Сначала /start",show_alert=True); return
+        goals=[
+            ("first_car","🚗 Первый автомобиль",cars_n>=1,5000),
+            ("first_home","🏠 Своя крыша",homes_n>=1,7500),
+            ("first_business","🏢 Первое дело",biz_n>=1,10000),
+            ("level_5","⭐ Пятый уровень",p[2]>=5,15000),
+            ("millionaire","💰 Первый миллион",p[0]+p[1]>=1_000_000,25000),
+            ("collector","🚘 Коллекционер · 5 авто",cars_n>=5,50000)]
+        for aid,title,ready,reward in goals:
+            if ready:
+                cur=await con.execute("INSERT OR IGNORE INTO achievements(user_id,achievement_id,unlocked_at) VALUES(?,?,?)",(uid,aid,datetime.now().isoformat()))
+                if cur.rowcount: await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(reward,uid))
+        got=await (await con.execute("SELECT achievement_id FROM achievements WHERE user_id=?",(uid,))).fetchall()
+        await con.commit()
+    got_ids={x[0] for x in got}
+    lines=["🏆 <b>ДОСТИЖЕНИЯ MONEY LIFE</b>","Открывай цели и получай награды:"]
+    for aid,title,ready,reward in goals:
+        state="✅ Получено" if aid in got_ids else ("🎁 Готово" if ready else "🔒 Не выполнено")
+        lines.append(f"{state} · {title} · {money(reward)}")
+    await show(c,"\\n".join(lines),[("🔄 Проверить","achievements"),("💎 VIP-клуб","vip")])
+
+@dp.callback_query(F.data == "vip")
+async def vip_club(c):
+    p=await db.get_player(c.from_user.id)
+    if not p: await c.answer("Сначала /start",show_alert=True); return
+    current=p.get("vip") or "none"; rank=VIP_RANK.get(current,-1)
+    lines=["💎 <b>VIP-КЛУБ</b>",f"Текущий статус: <b>{current.upper() if current!='none' else 'ОБЫЧНЫЙ'}</b>",f"Бонус к ежедневному бонусу: +{VIP_BONUS.get(current,0)}%","Статус постоянный, новый уровень заменяет предыдущий."]
+    rows=[]
+    for i,(tier,label,price,percent) in enumerate(VIP_TIERS):
+        lines.append(f"{label} · {money(price)} · +{percent}%")
+        if i>rank: rows.append((f"{label} · {money(price)}",f"vip_buy:{tier}"))
+    await show(c,"\\n".join(lines),rows)
+
+@dp.callback_query(F.data.startswith("vip_buy:"))
+async def vip_buy(c):
+    tier=c.data.split(":",1)[1]
+    item=next((x for x in VIP_TIERS if x[0]==tier),None)
+    p=await db.get_player(c.from_user.id)
+    if not item or not p or VIP_RANK[tier]<=VIP_RANK.get(p.get("vip") or "none",-1):
+        await c.answer("Этот VIP-уровень недоступен.",show_alert=True); return
+    _,label,price,percent=item
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        cur=await con.execute("UPDATE players SET cash=cash-?,vip=? WHERE user_id=? AND cash>=?",(price,tier,c.from_user.id,price))
+        if not cur.rowcount:
+            await con.rollback(); await c.answer("Недостаточно наличных.",show_alert=True); return
+        await con.commit()
+    await show(c,f"🎉 <b>VIP АКТИВИРОВАН!</b>\\n{label}\\n+{percent}% к ежедневной награде.",[("💎 Мой VIP","vip")])
+
+@dp.callback_query(F.data == "market")
+async def car_market(c):
+    async with aiosqlite.connect(db.path) as con:
+        rows=await (await con.execute("SELECT ml.id,c.name,ml.price,p.name FROM market_listings ml JOIN cars c ON c.id=ml.item_id JOIN players p ON p.user_id=ml.seller_id WHERE ml.item_type='car' ORDER BY ml.created_at DESC LIMIT 20")).fetchall()
+    if not rows:
+        await show(c,"🏷 <b>АВТОРЫНОК</b>\\nПока нет объявлений. Выставь машину из гаража!",[("🚗 Гараж","garage")]); return
+    lines=["🏷 <b>АВТОРЫНОК</b>"]; buttons=[]
+    for lid,name,price,seller in rows:
+        lines.append(f"🚘 {escape(name)} · {money(price)}\\nПродавец: {escape(seller)}")
+        buttons.append((f"Купить · {name[:16]} · {money(price)}",f"market_buy:{lid}"))
+    await show(c,"\\n".join(lines),buttons+[("🚗 Гараж","garage")])
+
+@dp.callback_query(F.data.startswith("market_list:"))
+async def market_list_car(c):
+    try: _,raw_id,raw_percent=c.data.split(":"); car_id,percent=int(raw_id),int(raw_percent)
+    except ValueError: await c.answer("Некорректная цена.",show_alert=True); return
+    if percent not in (90,100,110,120): await c.answer("Недопустимая цена.",show_alert=True); return
+    async with aiosqlite.connect(db.path) as con:
+        car=await (await con.execute("SELECT name,price FROM cars WHERE id=? AND user_id=?",(car_id,c.from_user.id))).fetchone()
+        if not car: await c.answer("Машина не найдена.",show_alert=True); return
+        exists=await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?",(car_id,))).fetchone()
+        if exists: await c.answer("Машина уже выставлена.",show_alert=True); return
+        price=max(1000,car[1]*percent//100)
+        await con.execute("INSERT INTO market_listings(seller_id,item_type,item_id,price,created_at) VALUES(?,?,?,?,?)",(c.from_user.id,"car",car_id,price,datetime.now().isoformat()))
+        await con.commit()
+    await show(c,f"🏷 <b>Объявление опубликовано!</b>\\n{escape(car[0])} · {money(price)}",[("🏷 Авторынок","market"),("🚗 Гараж","garage")])
+
+@dp.callback_query(F.data.startswith("market_buy:"))
+async def market_buy(c):
+    try: listing_id=int(c.data.split(":",1)[1])
+    except ValueError: await c.answer("Ошибка объявления.",show_alert=True); return
+    uid=c.from_user.id
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        listing=await (await con.execute("SELECT seller_id,item_id,price FROM market_listings WHERE id=? AND item_type='car'",(listing_id,))).fetchone()
+        if not listing: await con.rollback(); await c.answer("Объявление уже продано.",show_alert=True); return
+        seller_id,car_id,price=listing
+        if seller_id==uid: await con.rollback(); await c.answer("Нельзя купить свою машину.",show_alert=True); return
+        buyer=await (await con.execute("SELECT cash FROM players WHERE user_id=?",(uid,))).fetchone()
+        car=await (await con.execute("SELECT name FROM cars WHERE id=? AND user_id=?",(car_id,seller_id))).fetchone()
+        if not buyer or buyer[0]<price or not car:
+            await con.rollback(); await c.answer("Недостаточно денег или машина недоступна.",show_alert=True); return
+        await con.execute("UPDATE players SET cash=cash-? WHERE user_id=?",(price,uid))
+        await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(price,seller_id))
+        await con.execute("UPDATE cars SET user_id=? WHERE id=? AND user_id=?",(uid,car_id,seller_id))
+        await con.execute("DELETE FROM market_listings WHERE id=?",(listing_id,))
+        await con.commit()
+    await show(c,f"🎉 <b>МАШИНА КУПЛЕНА!</b>\\n{escape(car[0])} теперь в твоём гараже.\\nЦена: {money(price)}",[("🚗 Гараж","garage"),("🏷 Авторынок","market")])
 
 @dp.callback_query(F.data == "top")
 async def top(c):

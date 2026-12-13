@@ -510,7 +510,7 @@ async def award_daily_income(uid):
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
 
-        # Бизнес приносит на 25% больше прежнего дохода; выплата каждые 6 часов.
+        # Бизнес приносит на 20% больше прежнего дохода; выплата каждые 6 часов.
         cur = await con.execute("SELECT id, income, last_income FROM businesses WHERE user_id=?", (uid,))
         for item_id, income, last in await cur.fetchall():
             if not income:
@@ -522,7 +522,7 @@ async def award_daily_income(uid):
             elapsed_periods = max(int((now - last_paid).total_seconds() // 21600), 0)
             periods = min(elapsed_periods, 4)
             if periods:
-                boosted_payout = max(1, int(income) * 125 // 100 // 4)
+                boosted_payout = max(1, int(income) * 120 // 100 // 4)
                 total += boosted_payout * periods
                 next_paid = now if elapsed_periods > 4 else last_paid + timedelta(hours=6 * periods)
                 await con.execute("UPDATE businesses SET last_income=? WHERE id=? AND user_id=?", (next_paid.isoformat(timespec="seconds"), item_id, uid))
@@ -562,7 +562,7 @@ async def award_daily_income(uid):
                     "SELECT COALESCE(SUM(MAX(100, CAST(price * 0.0008 AS INTEGER))),0) FROM properties WHERE user_id=?", (uid,)
                 )).fetchone()
                 business_cost = await (await con.execute(
-                    "SELECT COALESCE(SUM(CAST(income * 1.25 * 0.10 AS INTEGER)),0) FROM businesses WHERE user_id=?", (uid,)
+                    "SELECT COALESCE(SUM(CAST(income * 1.20 * 0.10 AS INTEGER)),0) FROM businesses WHERE user_id=?", (uid,)
                 )).fetchone()
                 daily_bill = int(car_cost[0] or 0) + int(property_cost[0] or 0) + int(business_cost[0] or 0)
                 requested = daily_bill * days_due
@@ -1138,8 +1138,8 @@ async def assets(c):
         b=await (await con.execute("SELECT name,income FROM businesses WHERE user_id=?",(c.from_user.id,))).fetchall()
         p=await (await con.execute("SELECT name,rent,price FROM properties WHERE user_id=?",(c.from_user.id,))).fetchall()
         car_rows=await (await con.execute("SELECT name,price FROM cars WHERE user_id=?",(c.from_user.id,))).fetchall()
-    business_gross = sum(int(v or 0) * 125 // 100 for _,v in b)
-    business_cost = sum(int(v or 0) * 125 // 1000 for _,v in b)
+    business_gross = sum(int(v or 0) * 120 // 100 for _,v in b)
+    business_cost = sum(int(v or 0) * 120 // 1000 for _,v in b)
     property_cost = sum(max(100, int(price or 0) * 8 // 10000) for _,_,price in p)
     car_cost = sum(max(100, int(price or 0) * 5 // 10000) for _,price in car_rows)
     daily_income = business_gross + sum(int(v or 0) for _,v,_ in p)
@@ -1158,7 +1158,7 @@ async def assets(c):
         lines.append(f"\n🎉 Начислено пассивного дохода: <b>+{money(collected)}</b>")
     if expenses_paid:
         lines.append(f"🧾 Оплачено расходов: <b>−{money(expenses_paid)}</b>")
-    lines += ["\n🏢 <b>БИЗНЕСЫ</b>"] + ([f"• {escape(n)} — {money(int(v)*115//100)}/день · содержание {money(int(v)*115//1000)}" for n,v in b] or ["Пока нет бизнесов."])
+    lines += ["\n🏢 <b>БИЗНЕСЫ</b>"] + ([f"• {escape(n)} — {money(int(v)*120//100)}/день · содержание {money(int(v)*120//1000)}" for n,v in b] or ["Пока нет бизнесов."])
     lines += ["\n🏠 <b>НЕДВИЖИМОСТЬ</b>"] + ([f"• {escape(n)} — аренда {money(v)}/день · коммуналка {money(max(100,int(price)*8//10000))}" for n,v,price in p] or ["Пока нет недвижимости."])
     lines += ["\n🚘 <b>АВТОМОБИЛИ</b>"] + ([f"• {escape(n)} — обслуживание {money(max(100,int(price)*5//10000))}/день" for n,price in car_rows] or ["Гараж пуст."])
     await show(c,"\n".join(lines),[("🏢 Купить бизнес","business"),("🏠 Купить недвижимость","realty"),("🚗 Мой гараж","garage")])

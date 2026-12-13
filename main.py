@@ -17,7 +17,7 @@ from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 from config import BOT_TOKEN, GAME_NAME, CURRENCY, WORK_COOLDOWN, MIN_WORK_REWARD, MAX_WORK_REWARD
 from database import Database
-from keyboards import main_menu
+from keyboards import main_menu, MENU_CATEGORIES, category_menu
 
 db = Database()
 dp = Dispatcher(storage=MemoryStorage())
@@ -268,6 +268,17 @@ async def start(m: Message, state: FSMContext):
         "прогресс общий с личными сообщениями и не сбрасывается.\\n\\n"
         "Выбирай раздел ниже:",
         reply_markup=main_menu())
+
+@dp.callback_query(F.data.startswith("menu:"))
+async def category_handler(c: CallbackQuery):
+    category = c.data.split(":", 1)[1]
+    if category not in MENU_CATEGORIES:
+        await c.answer("Раздел не найден", show_alert=True)
+        return
+    title, _ = MENU_CATEGORIES[category]
+    await c.message.edit_text(f"🌆 <b>{GAME_NAME}</b>\n\n{title} — выбери нужный раздел:", reply_markup=category_menu(category))
+    await c.answer()
+
 
 @dp.callback_query(F.data == "main_menu")
 async def main_menu_handler(c: CallbackQuery, state: FSMContext):

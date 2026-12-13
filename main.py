@@ -298,7 +298,7 @@ async def profile(c: CallbackQuery):
            f"⭐ Уровень: {p['level']} ({p['xp']} XP)\n❤️ Здоровье: {p['health']}/100\n"
            f"⚡ Энергия: {p['energy']}/100\n💪 Сила: {p['strength']}\n"
            f"🛡 Защита: {p['defense']}\n🏅 Репутация: {p['reputation']}\n"
-           f"🔥 Серия входов: {p.get('daily_streak', 0)} дн.\\n"
+           f"🔥 Серия входов: {p.get('daily_streak', 0)} дн.\n"
            f"🚨 Розыск: {p['wanted']}")
     await show(c, txt, [("⚙️ Настройки профиля", "settings")])
 
@@ -408,12 +408,12 @@ async def daily(c: CallbackQuery):
             (reward, today_text, streak, uid)
         )
         await con.commit()
-    bonus = "\\n🏆 Недельный бонус +10 000 ₽!" if streak % 7 == 0 else ""
+    bonus = "\n🏆 Недельный бонус +10 000 ₽!" if streak % 7 == 0 else ""
     await show(
         c,
-        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\\n"
-        f"🔥 Серия входов: <b>{streak} дн.</b>\\n"
-        f"💰 Получено: <b>{money(reward)}</b>{bonus}\\n"
+        f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\n"
+        f"🔥 Серия входов: <b>{streak} дн.</b>\n"
+        f"💰 Получено: <b>{money(reward)}</b>{bonus}\n"
         "Чем дольше серия, тем выше награда!"
     )
 
@@ -485,7 +485,7 @@ async def bank_operation(c: CallbackQuery):
             return
         await con.commit()
     p = await db.get_player(c.from_user.id)
-    await show(c, f"✅ Перевод выполнен\\nНаличные: {money(p['cash'])}\\nБанк: {money(p['bank'])}",
+    await show(c, f"✅ Перевод выполнен\nНаличные: {money(p['cash'])}\nБанк: {money(p['bank'])}",
                [(f"➕ Внести {money(n)}", f"deposit:{n}") for n in (1000, 5000, 25000, 100000)] +
                [(f"➖ Снять {money(n)}", f"withdraw:{n}") for n in (1000, 5000, 25000, 100000)])
 

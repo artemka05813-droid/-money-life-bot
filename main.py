@@ -1490,15 +1490,19 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         await flip.edit_text("🪙 Орёл!" if won else "🪙 Решка!")
         detail = "🪙 Монетка остановилась."
     elif game == "slots":
-        # Анимация и расчёт используют одну и ту же комбинацию — без расхождения с Telegram 🎰.
-        symbols = ("🍒","🍋","🍇","🔔","⭐","7️⃣")
-        spin = await message.answer("🎰 Барабаны запускаются...")
-        for frame_no in range(5):
-            preview = [random.choice(symbols) for _ in range(3)]
-            await spin.edit_text("🎰 Крутим барабаны...\n" + " | ".join(preview))
-            await asyncio.sleep(0.3)
-        reels = [random.choice(symbols) for _ in range(3)]
-        await spin.edit_text("🎰 Барабаны остановились!\n" + " | ".join(reels))
+        # Нативная анимация Telegram; комбинацию и выплату читаем из одного dice.value.
+        slot_spin = await message.answer_dice(emoji="🎰")
+        value = slot_spin.dice.value
+        # Telegram кодирует три барабана тремя цифрами base-4 (0..3).
+        # Порядок символов: BAR, виноград, лимон, семёрка.
+        slot_symbols = ("🟦","🍇","🍋","7️⃣")
+        reels = [
+            slot_symbols[(value - 1) & 3],
+            slot_symbols[((value - 1) >> 2) & 3],
+            slot_symbols[((value - 1) >> 4) & 3],
+        ]
+        if value == 64:
+            reels = ["7️⃣","7️⃣","7️⃣"]
         if reels[0] == reels[1] == reels[2]:
             multiplier = 5
             jackpot_eligible = True

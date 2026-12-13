@@ -620,14 +620,19 @@ async def daily(c: CallbackQuery):
         streak = streak + 1 if previous_day == today - timedelta(days=1) else 1
         reward = 2_500 + min(streak - 1, 6) * 1_000
         reward = reward * (100 + VIP_BONUS.get(vip or 'none', 0)) // 100
-        if streak % 7 == 0:
-            reward += 10_000
+        weekly_bonus = 10_000 if streak % 7 == 0 else 0
+        monthly_bonus = 25_000 if streak % 30 == 0 else 0
+        reward += weekly_bonus + monthly_bonus
         await con.execute(
             "UPDATE players SET cash=cash+?, last_daily=?, daily_streak=? WHERE user_id=?",
             (reward, today_text, streak, uid)
         )
         await con.commit()
-    bonus = "\n🏆 Недельный бонус +10 000 ₽!" if streak % 7 == 0 else ""
+    bonus = ""
+    if weekly_bonus:
+        bonus += "\n🏆 Недельный бонус +10 000 ₽!"
+    if monthly_bonus:
+        bonus += "\n👑 МЕСЯЦ БЕЗ ПРОПУСКОВ! Дополнительно +25 000 ₽!"
     await show(
         c,
         f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\n"

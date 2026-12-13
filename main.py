@@ -717,39 +717,239 @@ async def pay(m):
         await m.answer("Перевод не выполнен: проверь ID игрока и баланс."); return
     await m.answer(f"✅ Переведено {money(amount)} игроку <code>{target}</code>.")
 
+def admin_keyboard():
+    b = InlineKeyboardBuilder()
+    b.button(text="📊 Статистика проекта", callback_data="admin:stats")
+    b.button(text="🏆 Топ игроков", callback_data="admin:top")
+    b.button(text="📖 Список команд", callback_data="admin:help")
+    b.adjust(1)
+    return b.as_markup()
+
+
 @dp.message(F.text == "/admin")
 async def admin_panel(m: Message):
     if not is_admin(m.from_user.id):
         await m.answer("⛔ У тебя нет доступа к панели администратора.")
         return
     async with aiosqlite.connect(db.path) as con:
-        total = await (await con.execute("SELECT COUNT(*) FROM players")).fetchone()
-        cash = await (await con.execute("SELECT COALESCE(SUM(cash + bank), 0) FROM players")).fetchone()
+        total = (await (await con.execute("SELECT COUNT(*) FROM players")).fetchone())[0]
+        cash = (await (await con.execute("SELECT COALESCE(SUM(cash),0) FROM players")).fetchone())[0]
+        bank = (await (await con.execute("SELECT COALESCE(SUM(bank),0) FROM players")).fetchone())[0]
+        cars = (await (await con.execute("SELECT COUNT(*) FROM cars")).fetchone())[0]
+        properties = (await (await con.execute("SELECT COUNT(*) FROM properties")).fetchone())[0]
+        businesses = (await (await con.execute("SELECT COUNT(*) FROM businesses")).fetchone())[0]
     await m.answer(
-        "👑 <b>ПАНЕЛЬ АДМИНИСТРАТОРА</b>\n\n"
-        f"🆔 Твой ID: <code>{m.from_user.id}</code>\n"
-        f"👥 Игроков: {total[0]}\n"
-        f"💰 Всего игровой валюты: {money(cash[0])}\n\n"
-        "Выдать деньги игроку: <code>/give ID сумма</code>"
+        "👑 <b>ГЛАВНАЯ АДМИН-ПАНЕЛЬ MONEY LIFE</b>\n\n"
+        f"🆔 Администратор: <code>{m.from_user.id}</code>\n"
+        f"👥 Игроков: <b>{total}</b>\n"
+        f"💵 Наличные в игре: {money(cash)}\n"
+        f"🏦 Деньги в банках: {money(bank)}\n"
+        f"🚘 Машин: {cars} · 🏠 Недвижимости: {properties} · 🏢 Бизнесов: {businesses}\n\n"
+        "Выбери инструмент ниже или используй команды.",
+        reply_markup=admin_keyboard()
     )
+
+
+@dp.callback_query(F.data.startswith("admin:"))
+async def admin_actions(c: CallbackQuery):
+    if not is_admin(c.from_user.id):
+        await c.answer("⛔ Нет доступа.", show_alert=True)
+        return
+    action = c.data.split(":", 1)[1]
+    if action == "help":
+        await c.message.answer(
+            "🛠 <b>КОМАНДЫ АДМИНИСТРАТОРА</b>\n"
+            "/player ID — карточка игрока\n"
+            "/give ID сумма — выдать наличные\n"
+            "/take ID сумма — забрать наличные\n"
+            "/setcash ID сумма — установить наличные\n"
+            "/setbank ID сумма — установить баланс банка\n"
+            "/setlevel ID уровень — изменить уровень\n"
+            "/addxp ID количество — добавить опыт\n"
+            "/setenergy ID 0-100 — энергия\n"
+            "/sethealth ID 0-100 — здоровье\n"
+            "/broadcast текст — рассылка всем игрокам"
+        )
+    elif action == "stats":
+        async with aiosqlite.connect(db.path) as con:
+            total = (await (await con.execute("SELECT COUNT(*) FROM players")).fetchone())[0]
+            today = (await (await con.execute("SELECT COUNT(*) FROM players WHERE substr(created_at,1,10)=?", (date.today().isoformat(),))).fetchone())[0]
+            money_total = (await (await con.execute("SELECT COALESCE(SUM(cash+bank),0) FROM players")).fetchone())[0]
+            avg_level = (await (await con.execute("SELECT COALESCE(AVG(level),0) FROM players")).fetchone())[0]
+            cars = (await (await con.execute("SELECT COUNT(*) FROM cars")).fetchone())[0]
+            homes = (await (await con.execute("SELECT COUNT(*) FROM properties")).fetchone())[0]
+            firms = (await (await con.execute("SELECT COUNT(*) FROM businesses")).fetchone())[0]
+        await c.message.answer(
+            "📊 <b>СТАТИСТИКА MONEY LIFE</b>\n"
+            f"Игроков всего: {total}\nНовых сегодня: {today}\n"
+            f"Средний уровень: {avg_level:.1f}\nДенег в экономике: {money(money_total)}\n"
+            f"Машин: {cars}\nОбъектов недвижимости: {homes}\nБизнесов: {firms}"
+        )
+    elif action == "top":
+        async with aiosqlite.connect(db.path) as con:
+            rows = await (await con.execute(
+                "SELECT user_id,name,cash+bank AS total FROM players ORDER BY total DESC LIMIT 10"
+            )).fetchall()
+        lines = ["🏆 <b>БОГАТЕЙШИЕ ИГРОКИ</b>"]
+        for i, (uid, name, total) in enumerate(rows, 1):
+            lines.append(f"{i}. {escape(name)} · <code>{uid}</code> · {money(total)}")
+        await c.message.answer("\n".join(lines))
+    await c.answer()
+
+
+def admin_only(m: Message) -> bool:
+    return is_admin(m.from_user.id)
+
+
+@dp.message(F.text.startswith("/player "))
+async def admin_player_info(m: Message):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    try:
+        uid = int(m.text.split(maxsplit=1)[1])
+    except (ValueError, IndexError):
+        await m.answer("Формат: /player ID"); return
+    p = await db.get_player(uid)
+    if not p:
+        await m.answer("Игрок не найден."); return
+    async with aiosqlite.connect(db.path) as con:
+        cars = (await (await con.execute("SELECT COUNT(*) FROM cars WHERE user_id=?", (uid,))).fetchone())[0]
+        homes = (await (await con.execute("SELECT COUNT(*) FROM properties WHERE user_id=?", (uid,))).fetchone())[0]
+        firms = (await (await con.execute("SELECT COUNT(*) FROM businesses WHERE user_id=?", (uid,))).fetchone())[0]
+    await m.answer(
+        f"👤 <b>{escape(p['name'])}</b>\nID: <code>{uid}</code>\n"
+        f"💵 Наличные: {money(p['cash'])}\n🏦 Банк: {money(p['bank'])}\n"
+        f"⭐ Уровень: {p['level']} · XP: {p['xp']}\n❤️ Здоровье: {p['health']}\n"
+        f"⚡ Энергия: {p['energy']}\n🚘 Машин: {cars} · 🏠 Домов: {homes} · 🏢 Бизнесов: {firms}"
+    )
+
+
+async def admin_change_player(m: Message, field: str, value: int, mode: str = "set"):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    try:
+        parts = m.text.split()
+        uid = int(parts[1])
+        amount = int(parts[2])
+    except (ValueError, IndexError):
+        await m.answer(f"Формат команды: {parts[0]} ID число"); return
+    limits = {"cash": 10**12, "bank": 10**12, "level": 1000, "energy": 100, "health": 100}
+    if amount < 0 or amount > limits[field] or (field in ("level",) and amount < 1):
+        await m.answer("⛔ Значение вне допустимого диапазона."); return
+    async with aiosqlite.connect(db.path) as con:
+        if mode == "add":
+            sql = f"UPDATE players SET {field}={field}+? WHERE user_id=?"
+        elif mode == "subtract":
+            sql = f"UPDATE players SET {field}=MAX(0,{field}-?) WHERE user_id=?"
+        else:
+            sql = f"UPDATE players SET {field}=? WHERE user_id=?"
+        cur = await con.execute(sql, (amount, uid))
+        await con.commit()
+    if not cur.rowcount:
+        await m.answer("Игрок не найден."); return
+    await m.answer(f"✅ Игрок <code>{uid}</code>: поле {field} обновлено.")
+
 
 @dp.message(F.text.startswith("/give "))
 async def admin_give_money(m: Message):
-    if not is_admin(m.from_user.id):
-        await m.answer("⛔ Команда доступна только администратору.")
-        return
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
     try:
         _, raw_id, raw_amount = m.text.split()
         target_id, amount = int(raw_id), int(raw_amount)
-        if amount <= 0 or amount > 1_000_000_000:
-            raise ValueError
+        if amount <= 0 or amount > 1_000_000_000: raise ValueError
     except (ValueError, TypeError):
-        await m.answer("Формат: <code>/give ID сумма</code>\nПример: <code>/give 123456789 50000</code>")
-        return
+        await m.answer("Формат: /give ID сумма"); return
     if not await db.add_money(target_id, amount):
-        await m.answer("Игрок не найден. Пусть он сначала запустит бота командой /start.")
-        return
+        await m.answer("Игрок не найден."); return
     await m.answer(f"✅ Выдано {money(amount)} игроку <code>{target_id}</code>.")
+
+
+@dp.message(F.text.startswith("/take "))
+async def admin_take_money(m: Message):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    try:
+        _, raw_id, raw_amount = m.text.split()
+        uid, amount = int(raw_id), int(raw_amount)
+        if amount <= 0 or amount > 1_000_000_000: raise ValueError
+    except (ValueError, TypeError):
+        await m.answer("Формат: /take ID сумма"); return
+    async with aiosqlite.connect(db.path) as con:
+        cur = await con.execute("UPDATE players SET cash=MAX(0,cash-?) WHERE user_id=?", (amount, uid))
+        await con.commit()
+    await m.answer("✅ Деньги списаны." if cur.rowcount else "Игрок не найден.")
+
+
+@dp.message(F.text.startswith("/setcash "))
+async def admin_set_cash(m: Message):
+    try:
+        _, uid, amount = m.text.split()
+        if int(amount) < 0: raise ValueError
+    except ValueError:
+        await m.answer("Формат: /setcash ID сумма"); return
+    await admin_change_player(m, "cash", int(amount))
+
+
+@dp.message(F.text.startswith("/setbank "))
+async def admin_set_bank(m: Message):
+    try:
+        _, uid, amount = m.text.split()
+        if int(amount) < 0: raise ValueError
+    except ValueError:
+        await m.answer("Формат: /setbank ID сумма"); return
+    await admin_change_player(m, "bank", int(amount))
+
+
+@dp.message(F.text.startswith("/setlevel "))
+async def admin_set_level(m: Message):
+    await admin_change_player(m, "level", 1)
+
+
+@dp.message(F.text.startswith("/setenergy "))
+async def admin_set_energy(m: Message):
+    await admin_change_player(m, "energy", 1)
+
+
+@dp.message(F.text.startswith("/sethealth "))
+async def admin_set_health(m: Message):
+    await admin_change_player(m, "health", 1)
+
+
+@dp.message(F.text.startswith("/addxp "))
+async def admin_add_xp(m: Message):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    try:
+        _, raw_id, raw_amount = m.text.split()
+        uid, amount = int(raw_id), int(raw_amount)
+        if amount <= 0 or amount > 10_000_000: raise ValueError
+    except ValueError:
+        await m.answer("Формат: /addxp ID количество"); return
+    if not await db.get_player(uid):
+        await m.answer("Игрок не найден."); return
+    await db.add_xp(uid, amount)
+    await m.answer(f"⭐ Игроку <code>{uid}</code> добавлено {amount} XP.")
+
+
+@dp.message(F.text.startswith("/broadcast "))
+async def admin_broadcast(m: Message):
+    if not admin_only(m):
+        await m.answer("⛔ Нет доступа."); return
+    announcement = m.text.split(maxsplit=1)[1].strip()
+    if not announcement:
+        await m.answer("Напиши текст после /broadcast."); return
+    async with aiosqlite.connect(db.path) as con:
+        rows = await (await con.execute("SELECT user_id FROM players")).fetchall()
+    sent = failed = 0
+    for (uid,) in rows:
+        try:
+            await m.bot.send_message(uid, "📢 <b>ОБЪЯВЛЕНИЕ MONEY LIFE</b>\n\n" + escape(announcement))
+            sent += 1
+        except Exception:
+            failed += 1
+    await m.answer(f"✅ Рассылка завершена. Доставлено: {sent}. Не доставлено: {failed}.")
+
 
 @dp.callback_query()
 async def unknown(c):

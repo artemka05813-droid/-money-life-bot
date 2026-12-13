@@ -886,14 +886,30 @@ async def cars(c): await catalog(c, "🚘 <b>ПРЕМИАЛЬНЫЙ АВТОСА
 @dp.callback_query(F.data.startswith("buycar:"))
 async def buy_car(c):
     item = next((x for x in CARS if x[0] == c.data.split(":")[1]), None)
-    if not item: await c.answer("Модель не найдена", show_alert=True); return
+    if not item:
+        await c.answer("Модель не найдена", show_alert=True)
+        return
     cid, name, price, rating = item
-    if not await db.remove_money(c.from_user.id, price): await c.answer("Не хватает денег!", show_alert=True); return
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("INSERT INTO cars(user_id,car_id,name,price,created_at) VALUES(?,?,?,?,?)",
-                          (c.from_user.id, cid, name, price, date.today().isoformat()))
+        await con.execute("BEGIN IMMEDIATE")
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?",
+            (price, c.from_user.id, price)
+        )
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Не хватает денег!", show_alert=True)
+            return
+        await con.execute(
+            "INSERT INTO cars(user_id,car_id,name,price,created_at) VALUES(?,?,?,?,?)",
+            (c.from_user.id, cid, name, price, date.today().isoformat())
+        )
         await con.commit()
-    await send_illustration(c.message, CAR_PHOTOS.get(cid, "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000"), f"🎉 <b>НОВЫЙ АВТОМОБИЛЬ!</b>\n{name}\nСтоимость: {money(price)}\nРейтинг авто: {rating}")
+    await send_illustration(
+        c.message,
+        CAR_PHOTOS.get(cid, "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000"),
+        f"🎉 <b>НОВЫЙ АВТОМОБИЛЬ!</b>\n{name}\nСтоимость: {money(price)}\nРейтинг авто: {rating}"
+    )
     await c.answer()
 
 @dp.callback_query(F.data == "garage")
@@ -966,32 +982,63 @@ async def businesses(c): await catalog(c, "🏢 <b>БИЗНЕС-ИМПЕРИЯ</
 
 @dp.callback_query(F.data.startswith("buybiz:"))
 async def buy_business(c):
-    item=next((x for x in BUSINESSES if x[0]==c.data.split(":")[1]),None)
-    if not item: await c.answer("Бизнес не найден",show_alert=True); return
-    iid,name,price,income=item
-    if not await db.remove_money(c.from_user.id,price): await c.answer("Не хватает денег!",show_alert=True); return
+    item = next((x for x in BUSINESSES if x[0] == c.data.split(":")[1]), None)
+    if not item:
+        await c.answer("Бизнес не найден", show_alert=True)
+        return
+    iid, name, price, income = item
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
-                          (c.from_user.id,iid,name,income,datetime.now().isoformat(timespec="seconds")))
+        await con.execute("BEGIN IMMEDIATE")
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?",
+            (price, c.from_user.id, price)
+        )
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Не хватает денег!", show_alert=True)
+            return
+        await con.execute(
+            "INSERT INTO businesses(user_id,business_id,name,income,last_income) VALUES(?,?,?,?,?)",
+            (c.from_user.id, iid, name, income, datetime.now().isoformat(timespec="seconds"))
+        )
         await con.commit()
-    await c.message.answer_photo("https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000", caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(max(1, income // 4))} каждые 6 часов")
-    await show(c,"Покупка сохранена!",[("Мои активы","assets")])
+    await c.message.answer_photo(
+        "https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?w=1000",
+        caption=f"🏢 <b>НОВЫЙ БИЗНЕС!</b>\n{name}\nДоход: {money(max(1, income // 4))} каждые 6 часов"
+    )
+    await show(c, "Покупка сохранена!", [("Мои активы", "assets")])
 
 @dp.callback_query(F.data == "realty")
 async def realty(c): await catalog(c, "🏠 <b>НЕДВИЖИМОСТЬ</b> · Ежедневная аренда", PROPERTIES, "buyprop")
 
 @dp.callback_query(F.data.startswith("buyprop:"))
 async def buy_property(c):
-    item=next((x for x in PROPERTIES if x[0]==c.data.split(":")[1]),None)
-    if not item: await c.answer("Объект не найден",show_alert=True); return
-    iid,name,price,rent=item
-    if not await db.remove_money(c.from_user.id,price): await c.answer("Не хватает денег!",show_alert=True); return
+    item = next((x for x in PROPERTIES if x[0] == c.data.split(":")[1]), None)
+    if not item:
+        await c.answer("Объект не найден", show_alert=True)
+        return
+    iid, name, price, rent = item
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("INSERT INTO properties(user_id,property_id,name,price,rent,last_income) VALUES(?,?,?,?,?,?)",
-                          (c.from_user.id,iid,name,price,rent,date.today().isoformat()))
+        await con.execute("BEGIN IMMEDIATE")
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?",
+            (price, c.from_user.id, price)
+        )
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Не хватает денег!", show_alert=True)
+            return
+        await con.execute(
+            "INSERT INTO properties(user_id,property_id,name,price,rent,last_income) VALUES(?,?,?,?,?,?)",
+            (c.from_user.id, iid, name, price, rent, date.today().isoformat())
+        )
         await con.commit()
-    await send_illustration(c.message, PROPERTY_PHOTOS.get(iid, "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1000"), f"🏠 <b>НОВАЯ НЕДВИЖИМОСТЬ!</b>\n{name}\nЦена: {money(price)}\nАренда: {money(rent)} в сутки")
-    await show(c,"Покупка сохранена!",[("Мои активы","assets")])
+    await send_illustration(
+        c.message,
+        PROPERTY_PHOTOS.get(iid, "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1000"),
+        f"🏠 <b>НОВАЯ НЕДВИЖИМОСТЬ!</b>\n{name}\nЦена: {money(price)}\nАренда: {money(rent)} в сутки"
+    )
+    await show(c, "Покупка сохранена!", [("Мои активы", "assets")])
 
 @dp.callback_query(F.data == "assets")
 async def assets(c):
@@ -1019,20 +1066,38 @@ async def shop(c): await catalog(c,"🛍️ <b>ПРЕМИУМ-МАГАЗИН</b>
 
 @dp.callback_query(F.data.startswith("buyitem:"))
 async def buy_item(c):
-    item=next((x for x in SHOP_ITEMS if x[0]==c.data.split(":")[1]),None)
-    if not item: await c.answer("Предмет не найден",show_alert=True); return
-    iid,name,price=item
-    if not await db.remove_money(c.from_user.id,price): await c.answer("Недостаточно денег!",show_alert=True); return
+    item = next((x for x in SHOP_ITEMS if x[0] == c.data.split(":")[1]), None)
+    if not item:
+        await c.answer("Предмет не найден", show_alert=True)
+        return
+    iid, name, price = item
     async with aiosqlite.connect(db.path) as con:
-        cur=await con.execute("SELECT id FROM inventory WHERE user_id=? AND item_id=?",(c.from_user.id,iid))
-        found=await cur.fetchone()
-        if found: await con.execute("UPDATE inventory SET quantity=quantity+1 WHERE id=?",(found[0],))
-        else: await con.execute("INSERT INTO inventory(user_id,item_id,item_name,item_type,purchased_at) VALUES(?,?,?,?,?)",
-                                (c.from_user.id,iid,name,"item",date.today().isoformat()))
+        await con.execute("BEGIN IMMEDIATE")
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?",
+            (price, c.from_user.id, price)
+        )
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Недостаточно денег!", show_alert=True)
+            return
+        found = await (await con.execute(
+            "SELECT id FROM inventory WHERE user_id=? AND item_id=?", (c.from_user.id, iid)
+        )).fetchone()
+        if found:
+            await con.execute("UPDATE inventory SET quantity=quantity+1 WHERE id=? AND user_id=?", (found[0], c.from_user.id))
+        else:
+            await con.execute(
+                "INSERT INTO inventory(user_id,item_id,item_name,item_type,purchased_at) VALUES(?,?,?,?,?)",
+                (c.from_user.id, iid, name, "item", date.today().isoformat())
+            )
         await con.commit()
-    await send_illustration(c.message, ITEM_PHOTOS.get(iid, "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000"),
-        f"🛍️ <b>ПОКУПКА УСПЕШНА!</b>\n{name}\nЦена: {money(price)}")
-    await show(c,f"✅ Куплено: {name}\nЦена: {money(price)}")
+    await send_illustration(
+        c.message,
+        ITEM_PHOTOS.get(iid, "https://images.unsplash.com/photo-1523275335684-37898b6baf30?w=1000"),
+        f"🛍️ <b>ПОКУПКА УСПЕШНА!</b>\n{name}\nЦена: {money(price)}"
+    )
+    await show(c, f"✅ Куплено: {name}\nЦена: {money(price)}")
 
 @dp.callback_query(F.data == "inventory")
 async def inventory(c):
@@ -2153,22 +2218,39 @@ async def clan_create(c,state):
     await c.answer()
 
 @dp.message(ClanState.waiting)
-async def clan_create_receive(m,state):
-    name=(m.text or "").strip()
-    if not 3<=len(name)<=20:
-        await m.answer("Название должно быть от 3 до 20 символов."); return
-    if not await db.remove_money(m.from_user.id,50000):
-        await state.clear(); await m.answer("Недостаточно денег для создания клана."); return
-    try:
-        async with aiosqlite.connect(db.path) as con:
-            cur=await con.execute("INSERT INTO clans(name,leader_id,created_at) VALUES(?,?,?)",(name,m.from_user.id,datetime.now().isoformat()))
-            await con.execute("INSERT INTO clan_members(user_id,clan_id,role) VALUES(?,?,'leader')",(m.from_user.id,cur.lastrowid))
+async def clan_create_receive(m, state):
+    name = (m.text or "").strip()
+    if not 3 <= len(name) <= 20:
+        await m.answer("Название должно быть от 3 до 20 символов.")
+        return
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-50000 WHERE user_id=? AND cash>=50000",
+            (m.from_user.id,)
+        )
+        if debit.rowcount != 1:
+            await con.rollback()
+            await state.clear()
+            await m.answer("Недостаточно денег для создания клана.")
+            return
+        try:
+            cur = await con.execute(
+                "INSERT INTO clans(name,leader_id,created_at) VALUES(?,?,?)",
+                (name, m.from_user.id, datetime.now().isoformat())
+            )
+            await con.execute(
+                "INSERT INTO clan_members(user_id,clan_id,role) VALUES(?,?,'leader')",
+                (m.from_user.id, cur.lastrowid)
+            )
             await con.commit()
-        await m.answer(f"🎉 Клан <b>{escape(name)}</b> создан!",reply_markup=main_menu())
-    except aiosqlite.IntegrityError:
-        await db.add_money(m.from_user.id,50000)
-        await m.answer("Такое название уже занято. Деньги возвращены.",reply_markup=main_menu())
+        except aiosqlite.IntegrityError:
+            await con.rollback()
+            await state.clear()
+            await m.answer("Такое название занято или ты уже состоишь в клане. Деньги не списаны.", reply_markup=main_menu())
+            return
     await state.clear()
+    await m.answer(f"🎉 Клан <b>{escape(name)}</b> создан!", reply_markup=main_menu())
 
 @dp.callback_query(F.data.startswith("clan:join:"))
 async def clan_join(c):

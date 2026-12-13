@@ -1468,8 +1468,15 @@ async def battles(c):
     if c.message.chat.type not in ("group", "supergroup"):
         await c.answer("⚔️ Дуэли доступны в общей группе с ботом.", show_alert=True)
         return
-    players = await db.get_top_players(30)
-    rows = [(f"⚔️ Вызвать {p['name']}", f"duel:challenge:{p['user_id']}") for p in players if p["user_id"] != c.from_user.id]
+    async with aiosqlite.connect(db.path) as con:
+        players = await (await con.execute(
+            "SELECT p.user_id,p.name FROM players p "
+            "JOIN group_members gm ON gm.user_id=p.user_id "
+            "WHERE gm.chat_id=? AND p.user_id<>? "
+            "ORDER BY p.cash+p.bank DESC LIMIT 30",
+            (c.message.chat.id, c.from_user.id)
+        )).fetchall()
+    rows = [(f"⚔️ Вызвать {p[1]}", f"duel:challenge:{p[0]}") for p in players]
     await show(c, "⚔️ <b>АРЕНА ДУЭЛЕЙ</b>\n\nВыбери игрока и отправь вызов в эту группу. Он сможет принять или отклонить дуэль.\n\n🏆 Победитель получит 8 000 ₽, проигравший — 1 000 ₽. Оба потратят 10 энергии.", rows or [("Пока нет соперников", "main_menu")])
 
 

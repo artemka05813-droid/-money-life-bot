@@ -111,6 +111,10 @@ JOBS = [
     ("pilot", "✈️ Пилот", 4500, 7000, 18, 20), ("director", "👔 Директор", 6000, 10000, 20, 25),
     ("investor", "📈 Инвест-аналитик", 8000, 14000, 22, 30), ("architect", "🏗 Архитектор", 10000, 18000, 24, 35),
     ("ceo", "💼 Генеральный директор", 18000, 30000, 28, 45), ("astronaut", "🚀 Космический инженер", 30000, 50000, 30, 60),
+    ("kennel", "🐾 Работник питомника", 650, 1100, 7, 2),
+    ("florist", "💐 Флорист", 900, 1500, 8, 4),
+    ("farmer", "🚜 Фермер", 1200, 2100, 9, 6),
+    ("vet", "🩺 Ветеринар", 1800, 3000, 10, 8),
 ]
 
 class RenameState(StatesGroup):
@@ -140,6 +144,10 @@ JOB_PHOTOS = {
     "architect":"https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
     "ceo":"https://images.unsplash.com/photo-1497366754035-f200968a6e72?w=1000",
     "astronaut":"https://images.unsplash.com/photo-1451187580459-43490279c0fa?w=1000",
+    "kennel":"https://images.unsplash.com/photo-1548199973-03cce0bbc87b?w=1000",
+    "florist":"https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=1000",
+    "farmer":"https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1000",
+    "vet":"https://images.unsplash.com/photo-1576200912048-3b4f7c5c6b7a?w=1000",
 }
 ITEM_PHOTOS = {
     "phone":"https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=1000",

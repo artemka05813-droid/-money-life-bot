@@ -76,6 +76,19 @@ CARS = [
     ("huracan", "🐂 Lamborghini Huracán", 68_000_000, 165_000), ("sf90", "🐎 Ferrari SF90 Stradale", 155_000_000, 330_000),
     ("rimac", "⚡ Rimac Nevera", 360_000_000, 760_000), ("bentley", "👑 Bentley Continental GT", 72_000_000, 175_000),
     ("defender", "🧭 Land Rover Defender", 14_000_000, 39_000), ("tesla", "⚡ Tesla Model S Plaid", 24_000_000, 68_000),
+    ("cullinan", "👑 Rolls-Royce Cullinan", 310_000_000, 580),
+    ("maybach", "💎 Mercedes-Maybach S 680", 190_000_000, 390),
+    ("aventador_sv", "🏁 Lamborghini Aventador SVJ", 175_000_000, 370),
+    ("gt3rs", "🏎 Porsche 911 GT3 RS", 145_000_000, 310),
+    ("urus_performante", "🐂 Lamborghini Urus Performante", 92_000_000, 220),
+    ("dbx", "🚙 Aston Martin DBX707", 88_000_000, 205),
+    ("vclass", "🚐 Mercedes-Benz V-Class VIP", 18_000_000, 48),
+    ("mustang", "🐎 Ford Mustang Dark Horse", 16_000_000, 44),
+    ("nissan_gtr", "🏎 Nissan GT-R Nismo", 42_000_000, 112),
+    ("cybertruck", "⚡ Tesla Cybertruck", 48_000_000, 125),
+    ("senna", "🏎 McLaren Senna", 260_000_000, 540),
+    ("veyron", "💠 Bugatti Veyron", 185_000_000, 410),
+    ("phantom", "👑 Rolls-Royce Phantom EWB", 340_000_000, 650),
 ]
 BUSINESSES = [
     ("shop", "🛒 Продуктовый магазин", 25_000, 1_000),
@@ -110,6 +123,20 @@ PROPERTIES = [
     ("loft", "🏙 Дизайнерский лофт", 4_500_000, 48_000), ("duplex", "🏘 Двухуровневый пентхаус", 28_000_000, 330_000),
     ("chalet", "🏔 Горное шале", 58_000_000, 680_000), ("palace", "🏛 Дворец", 280_000_000, 3_400_000),
     ("skyscraper", "🌆 Жилой небоскрёб", 850_000_000, 11_000_000),
+    ("studio_lux", "✨ Люкс-студия в центре", 1_800_000, 18_000),
+    ("loft_premium", "🏙 Лофт с панорамными окнами", 8_500_000, 92_000),
+    ("flat_lux", "🌃 Двухкомнатная квартира бизнес-класса", 5_500_000, 58_000),
+    ("family_lux", "🏢 Просторная квартира с террасой", 16_000_000, 185_000),
+    ("sky_residence", "🌇 Резиденция на верхнем этаже", 95_000_000, 1_150_000),
+    ("beach_house", "🌊 Дом на первой линии моря", 185_000_000, 2_100_000),
+    ("lake_house", "🛶 Дом у горного озера", 72_000_000, 820_000),
+    ("modern_villa", "🌴 Современная вилла с бассейном", 230_000_000, 2_700_000),
+    ("estate", "🌳 Загородное поместье", 320_000_000, 3_800_000),
+    ("private_island", "🏝 Тропический остров с пляжем", 950_000_000, 12_500_000),
+    ("resort_island", "🛥 Остров-курорт с мариной", 1_800_000_000, 24_000_000),
+    ("royal_island", "👑 Королевский остров-резиденция", 3_500_000_000, 48_000_000),
+    ("penthouse_sky", "💎 Суперпентхаус с вертолётной площадкой", 420_000_000, 5_000_000),
+    ("palace_coast", "🏛 Прибрежный дворец", 1_200_000_000, 16_000_000),
 ]
 SHOP_ITEMS = [
     ("phone", "📱 Флагманский смартфон", 25_000), ("watch", "⌚ Люксовые часы", 75_000),
@@ -169,6 +196,37 @@ JOB_PHOTOS = {
     "florist":"https://images.unsplash.com/photo-1490750967868-88aa4486c946?w=1000",
     "farmer":"https://images.unsplash.com/photo-1500382017468-9049fed747ef?w=1000",
     "vet":"https://images.unsplash.com/photo-1628009368231-7bb7cfcb0def?w=1000",
+}
+CAR_PHOTOS = {
+    "cullinan": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
+    "maybach": "https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?w=1000",
+    "aventador_sv": "https://images.unsplash.com/photo-1544829099-b9a0c07fad1a?w=1000",
+    "gt3rs": "https://images.unsplash.com/photo-1503376780353-7e6692767b70?w=1000",
+    "urus_performante": "https://images.unsplash.com/photo-1511919884226-fd3cad34687c?w=1000",
+    "dbx": "https://images.unsplash.com/photo-1563720223185-11003d516935?w=1000",
+    "vclass": "https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?w=1000",
+    "mustang": "https://images.unsplash.com/photo-1584345604476-8ec5d452d1f2?w=1000",
+    "nissan_gtr": "https://images.unsplash.com/photo-1552519507-da3b142c6e3d?w=1000",
+    "cybertruck": "https://images.unsplash.com/photo-1560958089-b8a1929d7c44?w=1000",
+    "senna": "https://images.unsplash.com/photo-1621135802920-133df287f89c?w=1000",
+    "veyron": "https://images.unsplash.com/photo-1614200187524-dc4b892acf16?w=1000",
+    "phantom": "https://images.unsplash.com/photo-1631295868223-63265b40d9e4?w=1000",
+}
+PROPERTY_PHOTOS = {
+    "studio_lux": "https://images.unsplash.com/photo-1502672260266-1c1ef2d93688?w=1000",
+    "loft_premium": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1000",
+    "flat_lux": "https://images.unsplash.com/photo-1493809842364-78817add7ffb?w=1000",
+    "family_lux": "https://images.unsplash.com/photo-1600210492486-724fe5c67fb0?w=1000",
+    "sky_residence": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
+    "beach_house": "https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1000",
+    "lake_house": "https://images.unsplash.com/photo-1449158743715-0a90ebb6d2d8?w=1000",
+    "modern_villa": "https://images.unsplash.com/photo-1613490493576-7fde63acd811?w=1000",
+    "estate": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
+    "private_island": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
+    "resort_island": "https://images.unsplash.com/photo-1510414842594-a61c69b5ae57?w=1000",
+    "royal_island": "https://images.unsplash.com/photo-1500375592092-40eb2168fd21?w=1000",
+    "penthouse_sky": "https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?w=1000",
+    "palace_coast": "https://images.unsplash.com/photo-1600047509807-ba8f99d2cdde?w=1000",
 }
 ITEM_PHOTOS = {
     "phone":"https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?w=1000",
@@ -326,10 +384,13 @@ async def start(m: Message, state: FSMContext):
             )
             await con.commit()
     sent = await m.answer(
-        f"🌆 <b>{GAME_NAME} — ULTIMATE</b>\n"
-        f"Добро пожаловать, {escape(u.first_name or 'Игрок')}!\n\n"
-        "Это твоё личное игровое меню. Нажимать кнопки сможешь только ты.\n"
-        "Выбирай раздел ниже:",
+        f"🌆 <b>{GAME_NAME} — ТВОЯ НОВАЯ ЖИЗНЬ</b>\n"
+        f"👋 Привет, {escape(u.first_name or \"Игрок\")}! Добро пожаловать в город возможностей.\n\n"
+        "💼 Построй карьеру, открой бизнес и стань миллионером.\n"
+        "🚘 Собирай коллекцию авто, покупай квартиры, особняки и целые острова.\n"
+        "🎰 Играй в казино, проходи мини-игры и соревнуйся с друзьями.\n\n"
+        "💎 Твоя история начинается здесь — каким будет твой MONEY LIFE?\n\n"
+        "👇 Выбирай, с чего начнётся твоя новая жизнь:",
         reply_markup=main_menu())
     if m.chat.type in ("group", "supergroup"):
         async with aiosqlite.connect(db.path) as con:
@@ -600,7 +661,7 @@ async def buy_car(c):
         await con.execute("INSERT INTO cars(user_id,car_id,name,price,created_at) VALUES(?,?,?,?,?)",
                           (c.from_user.id, cid, name, price, date.today().isoformat()))
         await con.commit()
-    await c.message.answer_photo("https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000", caption=f"🎉 <b>НОВЫЙ АВТОМОБИЛЬ!</b>\n{name}\nСтоимость: {money(price)}\nРейтинг авто: {rating}")
+    await send_illustration(c.message, CAR_PHOTOS.get(cid, "https://images.unsplash.com/photo-1492144534655-ae79c964c9d7?w=1000"), f"🎉 <b>НОВЫЙ АВТОМОБИЛЬ!</b>\n{name}\nСтоимость: {money(price)}\nРейтинг авто: {rating}")
     await c.answer()
 
 @dp.callback_query(F.data == "garage")
@@ -679,7 +740,7 @@ async def buy_property(c):
         await con.execute("INSERT INTO properties(user_id,property_id,name,price,rent,last_income) VALUES(?,?,?,?,?,?)",
                           (c.from_user.id,iid,name,price,rent,date.today().isoformat()))
         await con.commit()
-    await c.message.answer_photo("https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1000", caption=f"🏠 <b>НОВАЯ НЕДВИЖИМОСТЬ!</b>\n{name}\nАренда: {money(rent)} в сутки")
+    await send_illustration(c.message, PROPERTY_PHOTOS.get(iid, "https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?w=1000"), f"🏠 <b>НОВАЯ НЕДВИЖИМОСТЬ!</b>\n{name}\nЦена: {money(price)}\nАренда: {money(rent)} в сутки")
     await show(c,"Покупка сохранена!",[("Мои активы","assets")])
 
 @dp.callback_query(F.data == "assets")

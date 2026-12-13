@@ -1,19 +1,20 @@
-
 from aiogram.utils.keyboard import InlineKeyboardBuilder
 
 
 def main_menu():
     kb = InlineKeyboardBuilder()
-
     buttons = [
         ("👤 Профиль", "profile"),
         ("💼 Работа", "work"),
         ("🏦 Банк", "bank"),
+        ("🎁 Бонус", "daily"),
         ("🏢 Бизнес", "business"),
-        ("🚘 Автомобили", "cars"),
         ("🏠 Недвижимость", "realty"),
+        ("🚘 Автосалон", "cars"),
+        ("🚗 Мой гараж", "garage"),
         ("🛍️ Магазин", "shop"),
         ("🎒 Инвентарь", "inventory"),
+        ("💼 Мои активы", "assets"),
         ("⚔️ Битвы", "battles"),
         ("🥷 Ограбления", "robbery"),
         ("🎰 Казино", "casino"),
@@ -21,17 +22,12 @@ def main_menu():
         ("👥 Кланы", "clans"),
         ("🏆 Рейтинг", "top"),
         ("🎯 Задания", "quests"),
-        ("🎁 Бонус", "daily"),
+        ("💸 Перевод игроку", "transfer"),
+        ("⚙️ Настройки", "settings"),
     ]
-
-    for text, callback in buttons:
-        kb.button(text=text, callback_data=callback)
-
-    kb.adjust(2, 2, 2, 2, 2, 2, 2, 2)
-
-    kb.button(text="⚙️ Настройки", callback_data="settings")
-    kb.adjust(2, 2, 2, 2, 2, 2, 2, 2, 1)
-
+    for label, callback in buttons:
+        kb.button(text=label, callback_data=callback)
+    kb.adjust(2, 2, 2, 2, 2, 2, 2, 2, 2, 2)
     return kb.as_markup()
 
 

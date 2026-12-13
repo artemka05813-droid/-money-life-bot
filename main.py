@@ -1499,11 +1499,11 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
             jackpot_eligible = True
             slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Джекпот x5!"
         elif len(set(reels)) == 2:
-            multiplier = 1.5
-            slot_result = "✨ ДВА ОДИНАКОВЫХ! Возврат x1,5 — ты в плюсе!"
+            multiplier = 2
+            slot_result = "✨ ДВА ОДИНАКОВЫХ! ВЫИГРЫШ x2 — ты в плюсе!"
         else:
             multiplier = 0
-            slot_result = "😔 Комбинация не совпала."
+            slot_result = "😔 ТРИ РАЗНЫХ! Ставка проиграна."
         detail = f"🎰 Барабаны остановились!\n{' | '.join(reels)}\n{slot_result}"
     elif game == "roulette":
         wheel = await message.answer("🎡 Рулетка вращается...")
@@ -1539,7 +1539,12 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         await con.commit()
     outcome = "🏆 Выигрыш!" if prize > bet else ("🤝 Ничья!" if prize == bet else "😔 Не повезло.")
     jackpot_line = f"\n💎 ПРОГРЕССИВНЫЙ ДЖЕКПОТ: +{money(jackpot_win)}!" if jackpot_win else ""
-    result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}{jackpot_line}\n{outcome}"
+    if game == "slots":
+        net = prize + jackpot_win - bet
+        net_line = f"\nЧистый итог: {' + ' if net >= 0 else ''}{money(net)}"
+        result_text = detail + f"\nСтавка: {money(bet)}\nВыплата: {money(prize)}{jackpot_line}{net_line}\n{outcome}"
+    else:
+        result_text = detail + f"\nСтавка: {money(bet)}\nВозврат: {money(prize)}{jackpot_line}\n{outcome}"
     rows=[("🔁 Ещё раунд",f"casino:{game}"),("🎰 Все игры","casino")]
     await message.answer(result_text,reply_markup=kb(rows,back=True))
 

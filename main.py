@@ -28,6 +28,8 @@ class GroupMenuOwnershipMiddleware(BaseMiddleware):
     async def __call__(self, handler, event, data):
         message = getattr(event, "message", None)
         if message and message.chat.type in ("group", "supergroup"):
+            if isinstance(event, CallbackQuery) and event.data and event.data.startswith(("duel:accept:", "duel:decline:")):
+                return await handler(event, data)
             async with aiosqlite.connect(db.path) as con:
                 row = await (await con.execute(
                     "SELECT user_id FROM group_menu_messages WHERE chat_id=? AND message_id=?",
@@ -327,6 +329,12 @@ async def init_extra():
           chat_id INTEGER NOT NULL, message_id INTEGER NOT NULL, user_id INTEGER NOT NULL,
           PRIMARY KEY(chat_id, message_id),
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS duel_requests(
+          id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id INTEGER NOT NULL,
+          challenger_id INTEGER NOT NULL, defender_id INTEGER NOT NULL,
+          status TEXT NOT NULL DEFAULT 'pending', created_at TEXT NOT NULL,
+          resolved_at TEXT DEFAULT '');
+        CREATE INDEX IF NOT EXISTS idx_duel_requests_status ON duel_requests(status, created_at);
         CREATE TABLE IF NOT EXISTS casino_daily_claims(
           user_id INTEGER PRIMARY KEY, claimed_on TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS casino_jackpot(
@@ -1457,27 +1465,124 @@ async def robbery_run(c):
 
 @dp.callback_query(F.data == "battles")
 async def battles(c):
-    players=await db.get_top_players(20)
-    rows=[(f"⚔️ {p['name']} · ID {p['user_id']}",f"fight:{p['user_id']}") for p in players if p["user_id"]!=c.from_user.id]
-    await show(c,"⚔️ <b>АРЕНА</b>\nВыбери соперника из рейтинга. Победитель получает награду.",rows or [("Пока нет соперников","main_menu")])
+    if c.message.chat.type not in ("group", "supergroup"):
+        await c.answer("⚔️ Дуэли доступны в общей группе с ботом.", show_alert=True)
+        return
+    players = await db.get_top_players(30)
+    rows = [(f"⚔️ Вызвать {p['name']}", f"duel:challenge:{p['user_id']}") for p in players if p["user_id"] != c.from_user.id]
+    await show(c, "⚔️ <b>АРЕНА ДУЭЛЕЙ</b>\n\nВыбери игрока и отправь вызов в эту группу. Он сможет принять или отклонить дуэль.\n\n🏆 Победитель получит 8 000 ₽, проигравший — 1 000 ₽. Оба потратят 10 энергии.", rows or [("Пока нет соперников", "main_menu")])
 
-@dp.callback_query(F.data.startswith("fight:"))
-async def fight(c):
-    opponent=int(c.data.split(":")[1]); uid=c.from_user.id
-    if opponent==uid: await c.answer("Нельзя сражаться с собой",show_alert=True); return
-    p=await db.get_player(uid); enemy=await db.get_player(opponent)
-    if not enemy: await c.answer("Игрок не найден",show_alert=True); return
-    if p["energy"]<15: await c.answer("Нужно 15 энергии",show_alert=True); return
-    my_power=p["strength"]+p["defense"]+random.randint(1,30)
-    enemy_power=enemy["strength"]+enemy["defense"]+random.randint(1,30)
-    won=my_power>=enemy_power; reward=5000 if won else 500
+
+@dp.callback_query(F.data.startswith("duel:challenge:"))
+async def duel_challenge(c):
+    uid = c.from_user.id
+    try:
+        opponent = int(c.data.rsplit(":", 1)[1])
+    except (ValueError, IndexError):
+        await c.answer("Игрок не найден.", show_alert=True)
+        return
+    if c.message.chat.type not in ("group", "supergroup"):
+        await c.answer("Вызовы доступны только в общей группе.", show_alert=True)
+        return
+    if opponent == uid:
+        await c.answer("Нельзя вызвать самого себя.", show_alert=True)
+        return
+    challenger, defender = await db.get_player(uid), await db.get_player(opponent)
+    if not challenger or not defender:
+        await c.answer("Игрок ещё не зарегистрирован. Нажмите /start.", show_alert=True)
+        return
+    if challenger["energy"] < 10 or defender["energy"] < 10:
+        await c.answer("Для дуэли обоим нужно минимум 10 энергии.", show_alert=True)
+        return
+    now = datetime.now()
+    cutoff = (now - timedelta(minutes=10)).isoformat()
     async with aiosqlite.connect(db.path) as con:
-        await con.execute("UPDATE players SET energy=energy-15,cash=cash+?,reputation=reputation+? WHERE user_id=?",(reward,3 if won else 0,uid))
-        await con.execute("INSERT INTO battles(attacker_id,defender_id,winner_id,reward,created_at) VALUES(?,?,?,?,?)",
-                          (uid,opponent,uid if won else opponent,reward,datetime.now().isoformat()))
+        await con.execute("UPDATE duel_requests SET status='expired' WHERE status='pending' AND created_at<?", (cutoff,))
+        active = await (await con.execute("SELECT id FROM duel_requests WHERE status='pending' AND chat_id=? AND challenger_id=? AND defender_id=?", (c.message.chat.id, uid, opponent))).fetchone()
+        if active:
+            await c.answer("Ты уже отправил этому игроку вызов.", show_alert=True)
+            return
+        cur = await con.execute("INSERT INTO duel_requests(chat_id,challenger_id,defender_id,status,created_at) VALUES(?,?,?,'pending',?)", (c.message.chat.id, uid, opponent, now.isoformat()))
+        duel_id = cur.lastrowid
         await con.commit()
-    await show(c,("🏆 Победа!" if won else "🥊 Поражение, но ты получил утешительную награду.")+f"\nНаграда: {money(reward)}")
+    buttons = InlineKeyboardBuilder()
+    buttons.button(text="⚔️ Принять дуэль", callback_data=f"duel:accept:{duel_id}")
+    buttons.button(text="❌ Отклонить", callback_data=f"duel:decline:{duel_id}")
+    buttons.adjust(2)
+    await c.message.answer(
+        f"⚔️ <b>НОВЫЙ ВЫЗОВ!</b>\n\n{escape(challenger['name'])} вызывает {escape(defender['name'])} на дуэль!\n\n🏆 Победитель: 8 000 ₽\n🎁 Проигравший: 1 000 ₽\n⚡ Цена участия: 10 энергии каждому.\n⏳ Вызов действует 10 минут. Ответить может только вызванный игрок.",
+        reply_markup=buttons.as_markup())
+    await c.answer("Вызов отправлен!")
 
+
+@dp.callback_query(F.data.startswith("duel:decline:"))
+async def duel_decline(c):
+    try:
+        duel_id = int(c.data.rsplit(":", 1)[1])
+    except (ValueError, IndexError):
+        await c.answer("Вызов не найден.", show_alert=True)
+        return
+    async with aiosqlite.connect(db.path) as con:
+        row = await (await con.execute("SELECT defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+        if not row or row[0] != c.from_user.id or row[1] != "pending":
+            await c.answer("Вызов закрыт или адресован не тебе.", show_alert=True)
+            return
+        if datetime.now() - datetime.fromisoformat(row[2]) > timedelta(minutes=10):
+            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=?", (duel_id,))
+            await con.commit()
+            await c.message.edit_text("⌛ Время вызова истекло.")
+            await c.answer()
+            return
+        await con.execute("UPDATE duel_requests SET status='declined',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
+        await con.commit()
+    await c.message.edit_text("❌ <b>Вызов отклонён.</b>")
+    await c.answer("Вызов отклонён.")
+
+
+@dp.callback_query(F.data.startswith("duel:accept:"))
+async def duel_accept(c):
+    try:
+        duel_id = int(c.data.rsplit(":", 1)[1])
+    except (ValueError, IndexError):
+        await c.answer("Вызов не найден.", show_alert=True)
+        return
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        row = await (await con.execute("SELECT challenger_id,defender_id,status,created_at FROM duel_requests WHERE id=?", (duel_id,))).fetchone()
+        if not row or row[1] != c.from_user.id or row[2] != "pending":
+            await con.rollback()
+            await c.answer("Вызов закрыт или адресован не тебе.", show_alert=True)
+            return
+        attacker, defender, _, created = row
+        if datetime.now() - datetime.fromisoformat(created) > timedelta(minutes=10):
+            await con.execute("UPDATE duel_requests SET status='expired' WHERE id=?", (duel_id,))
+            await con.commit()
+            await c.message.edit_text("⌛ Время вызова истекло.")
+            await c.answer()
+            return
+        players = await (await con.execute("SELECT user_id,name,energy,strength,defense FROM players WHERE user_id IN (?,?)", (attacker, defender))).fetchall()
+        data = {p[0]: p for p in players}
+        if attacker not in data or defender not in data or data[attacker][2] < 10 or data[defender][2] < 10:
+            await con.execute("UPDATE duel_requests SET status='cancelled',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
+            await con.commit()
+            await c.message.edit_text("⚡ Дуэль отменена: одному из игроков не хватает энергии.")
+            await c.answer()
+            return
+        p1, p2 = data[attacker], data[defender]
+        power1 = p1[3] + p1[4] + random.randint(1, 30)
+        power2 = p2[3] + p2[4] + random.randint(1, 30)
+        winner = attacker if power1 >= power2 else defender
+        loser = defender if winner == attacker else attacker
+        await con.execute("UPDATE players SET energy=energy-10 WHERE user_id IN (?,?)", (attacker, defender))
+        await con.execute("UPDATE players SET cash=cash+8000,reputation=reputation+3 WHERE user_id=?", (winner,))
+        await con.execute("UPDATE players SET cash=cash+1000 WHERE user_id=?", (loser,))
+        await con.execute("INSERT INTO battles(attacker_id,defender_id,winner_id,reward,created_at) VALUES(?,?,?,?,?)", (attacker, defender, winner, 8000, datetime.now().isoformat()))
+        await con.execute("UPDATE duel_requests SET status='accepted',resolved_at=? WHERE id=?", (datetime.now().isoformat(), duel_id))
+        await con.commit()
+    winner_name, loser_name = escape(data[winner][1]), escape(data[loser][1])
+    result = f"🏆 <b>ДУЭЛЬ ОКОНЧЕНА!</b>\n\n⚔️ {escape(p1[1])} против {escape(p2[1])}\n💥 Сила: {power1} : {power2}\n\n👑 Победитель: <b>{winner_name}</b> · +8 000 ₽\n🥈 Второй игрок: {loser_name} · +1 000 ₽\n⚡ Оба потратили 10 энергии."
+    await c.message.edit_text(result)
+    await c.answer("Дуэль завершена!")
 @dp.callback_query(F.data == "races")
 async def races(c):
     async with aiosqlite.connect(db.path) as con:

@@ -146,6 +146,10 @@ async def init_extra():
         CREATE TABLE IF NOT EXISTS player_jobs(
           user_id INTEGER PRIMARY KEY, job_id TEXT NOT NULL, last_shift REAL NOT NULL DEFAULT 0,
           FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
+        CREATE TABLE IF NOT EXISTS daily_chests(
+          user_id INTEGER NOT NULL, opened_on TEXT NOT NULL,
+          PRIMARY KEY(user_id, opened_on),
+          FOREIGN KEY(user_id) REFERENCES players(user_id) ON DELETE CASCADE);
         CREATE TABLE IF NOT EXISTS game_daily(
           user_id INTEGER NOT NULL, game_id TEXT NOT NULL, played_on TEXT NOT NULL,
           PRIMARY KEY(user_id, game_id, played_on));
@@ -321,6 +325,41 @@ async def daily(c: CallbackQuery):
         await con.execute("UPDATE players SET cash=cash+?, last_daily=? WHERE user_id=?", (reward, today, uid))
         await con.commit()
     await show(c, f"🎁 <b>ЕЖЕДНЕВНЫЙ БОНУС</b>\nТы получил {money(reward)}!")
+
+@dp.callback_query(F.data == "chest")
+async def daily_chest(c: CallbackQuery):
+    uid = c.from_user.id
+    today = date.today().isoformat()
+    async with aiosqlite.connect(db.path) as con:
+        try:
+            await con.execute("INSERT INTO daily_chests(user_id, opened_on) VALUES(?, ?)", (uid, today))
+            await con.commit()
+        except aiosqlite.IntegrityError:
+            await c.answer("🎁 Сундук уже открыт сегодня. Новый появится завтра!", show_alert=True)
+            return
+
+    await c.answer("🎁 Открываем сундук!")
+    animation = await c.message.answer("📦 Сундук найден...\n🔐 Проверяем замок...")
+    for frame in ("📦 Сундук дрожит...", "✨ Изнутри пробивается свет...", "🎉 Сундук открывается!"):
+        await animation.edit_text(frame)
+        await asyncio.sleep(0.65)
+
+    roll = random.random()
+    if roll < 0.55:
+        rarity, prize, xp = "⚪ Обычный", random.randint(2_000, 5_000), 10
+    elif roll < 0.82:
+        rarity, prize, xp = "🔵 Редкий", random.randint(7_000, 15_000), 25
+    elif roll < 0.96:
+        rarity, prize, xp = "🟣 Эпический", random.randint(20_000, 45_000), 60
+    else:
+        rarity, prize, xp = "🟡 ЛЕГЕНДАРНЫЙ", random.randint(100_000, 200_000), 150
+    await db.add_money(uid, prize)
+    await add_xp(uid, xp)
+    await animation.edit_text(
+        f"🎁 <b>СУНДУК ОТКРЫТ!</b>\\nРедкость: {rarity}\\n💰 Награда: <b>{money(prize)}</b>\\n⭐ Опыт: +{xp} XP\\n\\nСледующий сундук — завтра."
+    )
+    await c.message.answer("Возвращайся в город и продолжай развиваться.", reply_markup=main_menu())
+
 
 @dp.callback_query(F.data == "bank")
 async def bank(c: CallbackQuery):

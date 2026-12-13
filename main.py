@@ -725,7 +725,8 @@ async def market_list_car(c):
         car=await (await con.execute("SELECT name,price FROM cars WHERE id=? AND user_id=?",(car_id,c.from_user.id))).fetchone()
         if not car: await c.answer("Машина не найдена.",show_alert=True); return
         exists=await (await con.execute("SELECT 1 FROM market_listings WHERE item_type='car' AND item_id=?",(car_id,))).fetchone()
-        if exists: await c.answer("Машина уже выставлена.",show_alert=True); return
+        auction=await (await con.execute("SELECT 1 FROM car_auctions WHERE car_id=? AND status='active'",(car_id,))).fetchone()
+        if exists or auction: await c.answer("Машина уже выставлена на торги или рынок.",show_alert=True); return
         price=max(1000,car[1]*percent//100)
         await con.execute("INSERT INTO market_listings(seller_id,item_type,item_id,price,created_at) VALUES(?,?,?,?,?)",(c.from_user.id,"car",car_id,price,datetime.now().isoformat()))
         await con.commit()

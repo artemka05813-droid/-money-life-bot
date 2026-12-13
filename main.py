@@ -533,7 +533,7 @@ async def car_detail(c):
     else:
         rows += [("🏷 Продать за 90%",f"market_list:{car_id}:90"),("🏷 Продать за 100%",f"market_list:{car_id}:100"),
                  ("🏷 Продать за 110%",f"market_list:{car_id}:110"),("🏷 Продать за 120%",f"market_list:{car_id}:120")]
-    await show(c,f"🚘 <b>{escape(car[0])}</b>\\nСостояние: {car[1]}%\\nТюнинг: {car[2]} ур.",rows)
+    await show(c,f"🚘 <b>{escape(car[0])}</b>\nСостояние: {car[1]}%\nТюнинг: {car[2]} ур.",rows)
 
 @dp.callback_query(F.data.startswith(("repair:", "tune:")))
 async def car_upgrade(c):
@@ -654,7 +654,7 @@ async def achievements(c):
     for aid,title,ready,reward in goals:
         state="✅ Получено" if aid in got_ids else ("🎁 Готово" if ready else "🔒 Не выполнено")
         lines.append(f"{state} · {title} · {money(reward)}")
-    await show(c,"\\n".join(lines),[("🔄 Проверить","achievements"),("💎 VIP-клуб","vip")])
+    await show(c,"\n".join(lines),[("🔄 Проверить","achievements"),("💎 VIP-клуб","vip")])
 
 @dp.callback_query(F.data == "vip")
 async def vip_club(c):
@@ -666,7 +666,7 @@ async def vip_club(c):
     for i,(tier,label,price,percent) in enumerate(VIP_TIERS):
         lines.append(f"{label} · {money(price)} · +{percent}%")
         if i>rank: rows.append((f"{label} · {money(price)}",f"vip_buy:{tier}"))
-    await show(c,"\\n".join(lines),rows)
+    await show(c,"\n".join(lines),rows)
 
 @dp.callback_query(F.data.startswith("vip_buy:"))
 async def vip_buy(c):
@@ -682,19 +682,19 @@ async def vip_buy(c):
         if not cur.rowcount:
             await con.rollback(); await c.answer("Недостаточно наличных.",show_alert=True); return
         await con.commit()
-    await show(c,f"🎉 <b>VIP АКТИВИРОВАН!</b>\\n{label}\\n+{percent}% к ежедневной награде.",[("💎 Мой VIP","vip")])
+    await show(c,f"🎉 <b>VIP АКТИВИРОВАН!</b>\n{label}\n+{percent}% к ежедневной награде.",[("💎 Мой VIP","vip")])
 
 @dp.callback_query(F.data == "market")
 async def car_market(c):
     async with aiosqlite.connect(db.path) as con:
         rows=await (await con.execute("SELECT ml.id,c.name,ml.price,p.name FROM market_listings ml JOIN cars c ON c.id=ml.item_id JOIN players p ON p.user_id=ml.seller_id WHERE ml.item_type='car' ORDER BY ml.created_at DESC LIMIT 20")).fetchall()
     if not rows:
-        await show(c,"🏷 <b>АВТОРЫНОК</b>\\nПока нет объявлений. Выставь машину из гаража!",[("🚗 Гараж","garage")]); return
+        await show(c,"🏷 <b>АВТОРЫНОК</b>\nПока нет объявлений. Выставь машину из гаража!",[("🚗 Гараж","garage")]); return
     lines=["🏷 <b>АВТОРЫНОК</b>"]; buttons=[]
     for lid,name,price,seller in rows:
-        lines.append(f"🚘 {escape(name)} · {money(price)}\\nПродавец: {escape(seller)}")
+        lines.append(f"🚘 {escape(name)} · {money(price)}\nПродавец: {escape(seller)}")
         buttons.append((f"Купить · {name[:16]} · {money(price)}",f"market_buy:{lid}"))
-    await show(c,"\\n".join(lines),buttons+[("🚗 Гараж","garage")])
+    await show(c,"\n".join(lines),buttons+[("🚗 Гараж","garage")])
 
 @dp.callback_query(F.data.startswith("market_list:"))
 async def market_list_car(c):
@@ -709,7 +709,7 @@ async def market_list_car(c):
         price=max(1000,car[1]*percent//100)
         await con.execute("INSERT INTO market_listings(seller_id,item_type,item_id,price,created_at) VALUES(?,?,?,?,?)",(c.from_user.id,"car",car_id,price,datetime.now().isoformat()))
         await con.commit()
-    await show(c,f"🏷 <b>Объявление опубликовано!</b>\\n{escape(car[0])} · {money(price)}",[("🏷 Авторынок","market"),("🚗 Гараж","garage")])
+    await show(c,f"🏷 <b>Объявление опубликовано!</b>\n{escape(car[0])} · {money(price)}",[("🏷 Авторынок","market"),("🚗 Гараж","garage")])
 
 @dp.callback_query(F.data.startswith("market_buy:"))
 async def market_buy(c):
@@ -731,7 +731,7 @@ async def market_buy(c):
         await con.execute("UPDATE cars SET user_id=? WHERE id=? AND user_id=?",(uid,car_id,seller_id))
         await con.execute("DELETE FROM market_listings WHERE id=?",(listing_id,))
         await con.commit()
-    await show(c,f"🎉 <b>МАШИНА КУПЛЕНА!</b>\\n{escape(car[0])} теперь в твоём гараже.\\nЦена: {money(price)}",[("🚗 Гараж","garage"),("🏷 Авторынок","market")])
+    await show(c,f"🎉 <b>МАШИНА КУПЛЕНА!</b>\n{escape(car[0])} теперь в твоём гараже.\nЦена: {money(price)}",[("🚗 Гараж","garage"),("🏷 Авторынок","market")])
 
 @dp.callback_query(F.data == "top")
 async def top(c):

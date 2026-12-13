@@ -28,7 +28,10 @@ class GroupMenuOwnershipMiddleware(BaseMiddleware):
     async def __call__(self, handler, event, data):
         message = getattr(event, "message", None)
         if message and message.chat.type in ("group", "supergroup"):
-            if isinstance(event, CallbackQuery) and event.data and event.data.startswith(("duel:accept:", "duel:decline:")):
+            # Казино использует персональный user_id для каждой ставки.
+            # Разрешаем игроку открыть собственный раунд даже если сообщение меню
+            # ранее было создано другим участником; show() закрепит меню за нажавшим.
+            if isinstance(event, CallbackQuery) and event.data and event.data.startswith(("duel:accept:", "duel:decline:", "casino:", "casino_bet:", "casino_custom:")):
                 return await handler(event, data)
             async with aiosqlite.connect(db.path) as con:
                 row = await (await con.execute(
@@ -274,15 +277,19 @@ def kb(rows=(), back=True):
 async def show(c, text, rows=(), back=True):
     try:
         await c.message.edit_text(text, reply_markup=kb(rows, back))
+        sent = c.message
     except Exception:
         sent = await c.message.answer(text, reply_markup=kb(rows, back))
-        if c.message.chat.type in ("group", "supergroup"):
-            async with aiosqlite.connect(db.path) as con:
-                await con.execute(
-                    "INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
-                    (c.message.chat.id, sent.message_id, c.from_user.id)
-                )
-                await con.commit()
+    # Обновляем владельца и при редактировании, и при отправке нового сообщения.
+    # Иначе в группе в БД остаётся старый владелец, и свой экран казино
+    # ошибочно блокируется как меню другого игрока.
+    if sent.chat.type in ("group", "supergroup"):
+        async with aiosqlite.connect(db.path) as con:
+            await con.execute(
+                "INSERT OR REPLACE INTO group_menu_messages(chat_id,message_id,user_id) VALUES(?,?,?)",
+                (sent.chat.id, sent.message_id, c.from_user.id)
+            )
+            await con.commit()
     await c.answer()
 
 async def ensure_player(uid):

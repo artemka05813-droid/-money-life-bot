@@ -771,21 +771,10 @@ async def daily(c: CallbackQuery):
 @dp.callback_query(F.data == "chest")
 async def daily_chest(c: CallbackQuery):
     uid = c.from_user.id
+    if not await db.get_player(uid):
+        await c.answer("Сначала нажми /start.", show_alert=True)
+        return
     today = date.today().isoformat()
-    async with aiosqlite.connect(db.path) as con:
-        try:
-            await con.execute("INSERT INTO daily_chests(user_id, opened_on) VALUES(?, ?)", (uid, today))
-            await con.commit()
-        except aiosqlite.IntegrityError:
-            await c.answer("🎁 Сундук уже открыт сегодня. Новый появится завтра!", show_alert=True)
-            return
-
-    await c.answer("🎁 Открываем сундук!")
-    animation = await c.message.answer("📦 Сундук найден...\n🔐 Проверяем замок...")
-    for frame in ("📦 Сундук дрожит...", "✨ Изнутри пробивается свет...", "🎉 Сундук открывается!"):
-        await animation.edit_text(frame)
-        await asyncio.sleep(0.65)
-
     roll = random.random()
     if roll < 0.55:
         rarity, prize, xp = "⚪ Обычный", random.randint(2_000, 5_000), 10
@@ -795,13 +784,27 @@ async def daily_chest(c: CallbackQuery):
         rarity, prize, xp = "🟣 Эпический", random.randint(20_000, 45_000), 60
     else:
         rarity, prize, xp = "🟡 ЛЕГЕНДАРНЫЙ", random.randint(100_000, 200_000), 150
-    await db.add_money(uid, prize)
+    # A restart cannot consume a chest without paying its cash reward.
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        try:
+            await con.execute("INSERT INTO daily_chests(user_id, opened_on) VALUES(?, ?)", (uid, today))
+        except aiosqlite.IntegrityError:
+            await con.rollback()
+            await c.answer("🎁 Сундук уже открыт сегодня. Новый появится завтра!", show_alert=True)
+            return
+        await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (prize, uid))
+        await con.commit()
     await add_xp(uid, xp)
+    await c.answer("🎁 Открываем сундук!")
+    animation = await c.message.answer("📦 Сундук найден...\n🔐 Проверяем замок...")
+    for frame in ("📦 Сундук дрожит...", "✨ Изнутри пробивается свет...", "🎉 Сундук открывается!"):
+        await animation.edit_text(frame)
+        await asyncio.sleep(0.65)
     await animation.edit_text(
         f"🎁 <b>СУНДУК ОТКРЫТ!</b>\nРедкость: {rarity}\n💰 Награда: <b>{money(prize)}</b>\n⭐ Опыт: +{xp} XP\n\nСледующий сундук — завтра."
     )
     await c.message.answer("Возвращайся в город и продолжай развиваться.", reply_markup=main_menu())
-
 
 @dp.callback_query(F.data == "bank")
 async def bank(c: CallbackQuery):
@@ -1454,31 +1457,35 @@ async def games(c):
 
 @dp.callback_query(F.data.startswith("game:"))
 async def play_game(c):
-    gid=c.data.split(":")[1]; uid=c.from_user.id; today=date.today().isoformat()
-    rewards={"dice":2500,"quiz":4000,"lottery":10000}
+    gid = c.data.split(":", 1)[1]
+    uid = c.from_user.id
+    today = date.today().isoformat()
+    rewards = {"dice": 2500, "quiz": 4000, "lottery": 10000}
+    if gid not in rewards:
+        await c.answer("Игра не найдена.", show_alert=True)
+        return
+    if gid == "quiz":
+        await show(c, "🧠 <b>ВОПРОС ДНЯ</b>\nСколько будет 12 × 8?",
+                   [("86", "gameanswer:wrong"), ("96", "gameanswer:right"), ("108", "gameanswer:wrong")])
+        return
     async with aiosqlite.connect(db.path) as con:
-        used=await (await con.execute("SELECT 1 FROM game_daily WHERE user_id=? AND game_id=? AND played_on=?",
-                                     (uid,gid,today))).fetchone()
-        if used:
-            await c.answer("Эта игра уже сыграна сегодня. Возвращайся завтра!",show_alert=True); return
-        if gid=="quiz":
-            await show(c,"🧠 <b>ВОПРОС ДНЯ</b>\nСколько будет 12 × 8?",
-                       [("86","gameanswer:wrong"),("96","gameanswer:right"),("108","gameanswer:wrong")])
+        await con.execute("BEGIN IMMEDIATE")
+        try:
+            await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)", (uid, gid, today))
+        except aiosqlite.IntegrityError:
+            await con.rollback()
+            await c.answer("Эта игра уже сыграна сегодня. Возвращайся завтра!", show_alert=True)
             return
-        await con.execute("INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",(uid,gid,today))
-        if gid=="dice":
-            won=random.random()<0.5
-            reward=rewards[gid] if won else 0
-            result=("🎉 Кубик на твоей стороне!" if won else "😅 Не повезло. Попробуй завтра.")
-        elif gid=="lottery":
-            won=random.random()<0.12
-            reward=rewards[gid] if won else 0
-            result=("🍀 Джекпот! Ты выиграл лотерею!" if won else "🎟️ Билет не выиграл. Попробуй завтра.")
+        won = random.random() < (0.5 if gid == "dice" else 0.12)
+        reward = rewards[gid] if won else 0
+        if gid == "dice":
+            result = "🎉 Кубик на твоей стороне!" if won else "😅 Не повезло. Попробуй завтра."
         else:
-            await c.answer("Игра не найдена",show_alert=True); return
-        if reward: await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?",(reward,uid))
+            result = "🍀 Джекпот! Ты выиграл лотерею!" if won else "🎟️ Билет не выиграл. Попробуй завтра."
+        if reward:
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
         await con.commit()
-    await show(c,result+(f"\nНаграда: {money(reward)}" if reward else ""),[("🕹️ Другие игры","games")])
+    await show(c, result + (f"\nНаграда: {money(reward)}" if reward else ""), [("🕹️ Другие игры", "games")])
 
 @dp.callback_query(F.data.startswith("gameanswer:"))
 async def game_answer(c):
@@ -1845,19 +1852,39 @@ async def robbery(c):
 
 @dp.callback_query(F.data.startswith("robbery:"))
 async def robbery_run(c):
-    kind=c.data.split(":")[1]; cost=1000 if kind=="small" else 10000
-    if not await db.remove_money(c.from_user.id,cost): await c.answer("Не хватает денег на подготовку!",show_alert=True); return
-    success=random.random() < (0.65 if kind=="small" else 0.4)
-    reward=random.randint(cost*2,cost*4) if success else 0
+    kind = c.data.split(":", 1)[1]
+    if kind not in ("small", "big"):
+        await c.answer("Вид задания не найден.", show_alert=True)
+        return
+    uid = c.from_user.id
+    cost = 1000 if kind == "small" else 10000
+    today = date.today().isoformat()
     async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        attempts = (await (await con.execute(
+            "SELECT COUNT(*) FROM robberies WHERE user_id=? AND substr(created_at,1,10)=?", (uid, today)
+        )).fetchone())[0]
+        if attempts >= 5:
+            await con.rollback()
+            await c.answer("🥷 На сегодня лимит: 5 криминальных дел. Возвращайся завтра.", show_alert=True)
+            return
+        debit = await con.execute("UPDATE players SET cash=cash-? WHERE user_id=? AND cash>=?", (cost, uid, cost))
+        if debit.rowcount != 1:
+            await con.rollback()
+            await c.answer("Не хватает денег на подготовку!", show_alert=True)
+            return
+        success = random.random() < (0.65 if kind == "small" else 0.4)
+        reward = random.randint(cost * 2, cost * 4) if success else 0
         if success:
-            await con.execute("UPDATE players SET cash=cash+?,reputation=reputation+2,wanted=MIN(wanted+5,100) WHERE user_id=?",(reward,c.from_user.id))
+            await con.execute("UPDATE players SET cash=cash+?,reputation=reputation+2,wanted=MIN(wanted+5,100) WHERE user_id=?", (reward, uid))
         else:
-            await con.execute("UPDATE players SET health=MAX(health-15,0),wanted=MIN(wanted+15,100) WHERE user_id=?",(c.from_user.id,))
-        await con.execute("INSERT INTO robberies(user_id,robbery_type,reward,success,created_at) VALUES(?,?,?,?,?)",
-                          (c.from_user.id,kind,reward,int(success),datetime.now().isoformat()))
+            await con.execute("UPDATE players SET health=MAX(health-15,0),wanted=MIN(wanted+15,100) WHERE user_id=?", (uid,))
+        await con.execute(
+            "INSERT INTO robberies(user_id,robbery_type,reward,success,created_at) VALUES(?,?,?,?,?)",
+            (uid, kind, reward, int(success), datetime.now().isoformat())
+        )
         await con.commit()
-    await show(c,(f"💰 Успех! Добыча: {money(reward)}" if success else "🚔 Провал! Потеряно время и 15 здоровья. Розыск вырос."))
+    await show(c, (f"💰 Успех! Добыча: {money(reward)}" if success else "🚔 Провал! Потеряно время и 15 здоровья. Розыск вырос."))
 
 @dp.callback_query(F.data == "battles")
 async def battles(c):
@@ -2003,8 +2030,16 @@ async def races(c):
 @dp.callback_query(F.data == "race:run")
 async def race_run(c):
     uid = c.from_user.id
+    today = date.today().isoformat()
     async with aiosqlite.connect(db.path) as con:
         await con.execute("BEGIN IMMEDIATE")
+        attempts = (await (await con.execute(
+            "SELECT COUNT(*) FROM race_results WHERE user_id=? AND substr(created_at,1,10)=?", (uid, today)
+        )).fetchone())[0]
+        if attempts >= 5:
+            await con.rollback()
+            await c.answer("🏁 На сегодня лимит: 5 гонок. Новые заезды завтра.", show_alert=True)
+            return
         car = await (await con.execute(
             "SELECT tuning, condition FROM cars WHERE user_id=? ORDER BY tuning DESC, condition DESC LIMIT 1",
             (uid,)
@@ -2013,15 +2048,12 @@ async def race_run(c):
             await con.rollback()
             await c.answer("Сначала купи автомобиль для гонок.", show_alert=True)
             return
-        debit = await con.execute(
-            "UPDATE players SET cash=cash-2000 WHERE user_id=? AND cash>=2000",
-            (uid,)
-        )
-        if debit.rowcount == 0:
+        debit = await con.execute("UPDATE players SET cash=cash-2000 WHERE user_id=? AND cash>=2000", (uid,))
+        if debit.rowcount != 1:
             await con.rollback()
             await c.answer("Нужны 2 000 ₽ для участия.", show_alert=True)
             return
-        chance = min(0.85, 0.45 + int(car[0] or 0)*0.05 + int(car[1] or 0)*0.002)
+        chance = min(0.85, 0.45 + int(car[0] or 0) * 0.05 + int(car[1] or 0) * 0.002)
         won = random.random() < chance
         reward = 8000 if won else 0
         if reward:

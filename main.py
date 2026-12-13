@@ -1962,7 +1962,7 @@ async def admin_actions(c: CallbackQuery):
             "broadcast": "📣 <b>РАССЫЛКА</b>\n",
         }
         await c.message.answer(
-            sections[action]
+            sections[action] +
             "/player ID — карточка игрока\n"
             "/give ID сумма — выдать наличные\n"
             "/take ID сумма — забрать наличные\n"

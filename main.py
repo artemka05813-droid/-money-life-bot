@@ -1279,7 +1279,8 @@ async def games(c):
          ("🍀 Лотерея · джекпот 10 000 ₽","game:lottery"),
          ("✊ Камень, ножницы, бумага","mini:rps"),
          ("🗝️ Охота за сокровищами","mini:treasure"),
-         ("🎯 Угадай число","mini:guess")])
+         ("🎯 Угадай число","mini:guess"),
+         ("🧭 Экспедиция · до 30 000 ₽","expedition")])
 
 @dp.callback_query(F.data.startswith("game:"))
 async def play_game(c):
@@ -1324,6 +1325,62 @@ async def game_answer(c):
         await con.commit()
     await show(c,("✅ Верно!" if won else "❌ Неверно. Правильный ответ — 96.")+(f"\nНаграда: {money(reward)}" if reward else ""),
                [("🕹️ Другие игры","games")])
+
+@dp.callback_query(F.data == "expedition")
+async def expedition_menu(c: CallbackQuery):
+    await show(c,
+        "🧭 <b>ЭКСПЕДИЦИЯ MONEY LIFE</b>\n\n"
+        "Выбери маршрут. Каждый день доступна одна экспедиция.\n"
+        "🌲 Лес — безопаснее, награда до 8 000 ₽.\n"
+        "🏜 Пустыня — риск выше, награда до 18 000 ₽.\n"
+        "🚀 Заброшенная станция — опасно, но можно найти 30 000 ₽.",
+        [("🌲 Лесной маршрут", "expedition:forest"),
+         ("🏜 Пустынный маршрут", "expedition:desert"),
+         ("🚀 Космическая станция", "expedition:space")])
+
+@dp.callback_query(F.data.startswith("expedition:"))
+async def expedition_run(c: CallbackQuery):
+    route = c.data.split(":")[-1]
+    routes = {
+        "forest": ("🌲 Лес", [(0.55, 5000), (0.30, 8000), (0.15, 0)]),
+        "desert": ("🏜 Пустыня", [(0.45, 8000), (0.25, 18000), (0.30, 0)]),
+        "space": ("🚀 Космическая станция", [(0.35, 12000), (0.20, 30000), (0.45, 0)]),
+    }
+    if route not in routes:
+        await c.answer("Маршрут не найден.", show_alert=True)
+        return
+    uid, today = c.from_user.id, date.today().isoformat()
+    title, outcomes = routes[route]
+    roll = random.random()
+    cumulative = 0.0
+    reward = 0
+    for probability, amount in outcomes:
+        cumulative += probability
+        if roll <= cumulative:
+            reward = amount
+            break
+    async with aiosqlite.connect(db.path) as con:
+        await con.execute("BEGIN IMMEDIATE")
+        try:
+            await con.execute(
+                "INSERT INTO game_daily(user_id,game_id,played_on) VALUES(?,?,?)",
+                (uid, "expedition", today)
+            )
+        except aiosqlite.IntegrityError:
+            await con.rollback()
+            await c.answer("🧭 Сегодня ты уже был в экспедиции. Новые маршруты откроются завтра!", show_alert=True)
+            return
+        if reward:
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
+        await con.commit()
+    if reward:
+        result = f"🎉 Ты успешно прошёл маршрут!\n💰 Найдено: <b>{money(reward)}</b>"
+    else:
+        result = "🌪 Экспедиция оказалась опасной. Ты вернулся без добычи, но получил опыт!"
+        await add_xp(uid, 15)
+    await show(c, f"{title}\n\n{result}",
+               [("🧭 Вернуться к экспедициям", "expedition"),
+                ("🕹️ Другие игры", "games")])
 
 @dp.callback_query(F.data.startswith("mini:"))
 async def mini_games(c: CallbackQuery):
@@ -1775,18 +1832,37 @@ async def races(c):
 
 @dp.callback_query(F.data == "race:run")
 async def race_run(c):
-    if not await db.remove_money(c.from_user.id,2000): await c.answer("Нужны 2 000 ₽",show_alert=True); return
+    uid = c.from_user.id
     async with aiosqlite.connect(db.path) as con:
-        cur=await con.execute("SELECT tuning,condition FROM cars WHERE user_id=? ORDER BY tuning DESC,condition DESC LIMIT 1",(c.from_user.id,))
-        car=await cur.fetchone()
-    chance=min(0.85,0.45+car[0]*0.05+car[1]*0.002)
-    won=random.random()<chance; reward=8000 if won else 0
-    if reward: await db.add_money(c.from_user.id,reward)
-    async with aiosqlite.connect(db.path) as con:
-        await con.execute("INSERT INTO race_results(user_id,result,reward,created_at) VALUES(?,?,?,?)",
-                          (c.from_user.id,"win" if won else "loss",reward,datetime.now().isoformat()))
+        await con.execute("BEGIN IMMEDIATE")
+        car = await (await con.execute(
+            "SELECT tuning, condition FROM cars WHERE user_id=? ORDER BY tuning DESC, condition DESC LIMIT 1",
+            (uid,)
+        )).fetchone()
+        if not car:
+            await con.rollback()
+            await c.answer("Сначала купи автомобиль для гонок.", show_alert=True)
+            return
+        debit = await con.execute(
+            "UPDATE players SET cash=cash-2000 WHERE user_id=? AND cash>=2000",
+            (uid,)
+        )
+        if debit.rowcount == 0:
+            await con.rollback()
+            await c.answer("Нужны 2 000 ₽ для участия.", show_alert=True)
+            return
+        chance = min(0.85, 0.45 + int(car[0] or 0)*0.05 + int(car[1] or 0)*0.002)
+        won = random.random() < chance
+        reward = 8000 if won else 0
+        if reward:
+            await con.execute("UPDATE players SET cash=cash+? WHERE user_id=?", (reward, uid))
+        await con.execute(
+            "INSERT INTO race_results(user_id,result,reward,created_at) VALUES(?,?,?,?)",
+            (uid, "win" if won else "loss", reward, datetime.now().isoformat())
+        )
         await con.commit()
-    await show(c,("🏆 Ты выиграл гонку!" if won else "💨 В этот раз соперник оказался быстрее.")+f"\nПриз: {money(reward)}")
+    await show(c, ("🏆 Ты выиграл гонку!" if won else "💨 В этот раз соперник оказался быстрее.")
+               + f"\nПриз: {money(reward)}\nВзнос: {money(2000)}")
 
 @dp.callback_query(F.data == "clans")
 async def clans(c):

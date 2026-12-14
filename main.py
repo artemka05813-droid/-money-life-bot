@@ -1822,7 +1822,7 @@ async def casino(c):
     await show(c,
         f"🎰 <b>КАЗИНО MONEY LIFE</b>\nТолько виртуальные деньги. Выбирай игру!\n\n💎 Общий джекпот: <b>{money(pool)}</b>",
         [("🎲 Кости — x2","casino:dice"),("🪙 Монетка — x1.9","casino:coin"),
-         ("🎰 Слоты — до x2 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
+         ("🎰 Слоты — до x5 + джекпот","casino:slots"),("🔴 Рулетка — x3 / x12","casino:roulette"),
          ("🃏 Блэкджек — x2","casino:blackjack"),
          ("🎁 Ежедневный бонус казино","casino_daily"),
          ("🏆 Рейтинг игроков казино","casino_top"),
@@ -1979,9 +1979,9 @@ async def run_casino_round(message, uid: int, game: str, bet: int, callback=None
         if value == 64:
             reels = ["7️⃣","7️⃣","7️⃣"]
         if reels[0] == reels[1] == reels[2]:
-            multiplier = 2
+            multiplier = 5
             jackpot_eligible = True
-            slot_result = "🔥 ТРИ ОДИНАКОВЫХ! Выплата x2 + шанс на прогрессивный джекпот!"
+            slot_result = "🔥 ТРИ ОДИНАКОВЫХ! ВЫПЛАТА x5 + шанс на прогрессивный джекпот!"
         elif len(set(reels)) == 2:
             multiplier = 1.5
             slot_result = "✨ ДВА ОДИНАКОВЫХ! ВЫИГРЫШ x1.5 — ставка возвращена и ещё 50% сверху!"

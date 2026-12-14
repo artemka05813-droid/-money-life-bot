@@ -868,11 +868,11 @@ async def daily_chest(c: CallbackQuery):
         return
     today = date.today().isoformat()
     roll = random.random()
-    if roll < 0.55:
+    if roll < 0.60:
         rarity, prize, xp = "⚪ Обычный", random.randint(2_000, 5_000), 10
-    elif roll < 0.82:
+    elif roll < 0.90:
         rarity, prize, xp = "🔵 Редкий", random.randint(7_000, 15_000), 25
-    elif roll < 0.96:
+    elif roll < 0.99:
         rarity, prize, xp = "🟣 Эпический", random.randint(20_000, 45_000), 60
     else:
         rarity, prize, xp = "🟡 ЛЕГЕНДАРНЫЙ", random.randint(100_000, 200_000), 150
